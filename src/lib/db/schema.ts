@@ -22,6 +22,7 @@ export const users = pgTable(
     avatar: text("avatar").notNull().default("🦊"),
     avatarColor: text("avatar_color").notNull().default("violet"),
     banner: text("banner").notNull().default("aurora"),
+    googleId: text("google_id").unique(),
     bio: text("bio").notNull().default(""),
     country: text("country").notNull().default(""),
     region: text("region").notNull().default(""),

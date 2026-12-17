@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
+import { ensureSchema } from "./db/ensure";
 import { db } from "./db";
 import { users, type User } from "./db/schema";
 
@@ -8,7 +9,7 @@ const COOKIE = "lv_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function secret() {
-  const s = process.env.AUTH_SECRET;
+  const s = (process.env.AUTH_SECRET ?? "").trim().replace(/^["'`]+|["'`]+$/g, "");
   if (!s || s.length < 16) throw new Error("AUTH_SECRET must be set (at least 16 characters).");
   return new TextEncoder().encode(s);
 }
@@ -49,6 +50,7 @@ export async function getSessionUserId(): Promise<string | null> {
 export async function getCurrentUser(): Promise<User | null> {
   const id = await getSessionUserId();
   if (!id) return null;
+  await ensureSchema();
   const [u] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return u ?? null;
 }

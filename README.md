@@ -112,7 +112,7 @@ A full chatbot for grammar, homework, slang, culture or travel tips, in any lang
 <td valign="top">
 
 ### 🪪 Profiles
-Animated profile banner, avatar, title, level, league, badges, every language learnt with progress, duel and room stats, followers and following, plus a one-tap **Challenge** button.
+Animated profile banner, avatar, title, level, league, badges, every language learnt with progress, duel and room stats, followers and following, plus a one-tap **Challenge** button. Sign up with email or in one tap with **Google**.
 
 </td>
 <td valign="top">

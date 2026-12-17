@@ -43,7 +43,7 @@ const ROTATE = [
 
 type Rating = { average: number; count: number; recent: { stars: number; review: string; name: string; username: string; avatar: string; avatarColor: string; country: string }[] };
 
-export function Landing({ loggedIn, firstName, authMode }: { loggedIn: boolean; firstName?: string; authMode: "login" | "signup" }) {
+export function Landing({ loggedIn, firstName, authMode, google = false, authError }: { loggedIn: boolean; firstName?: string; authMode: "login" | "signup"; google?: boolean; authError?: string }) {
   const [intro, setIntro] = useState<boolean | null>(null);
   const [w, setW] = useState(0);
   const [stats, setStats] = useState({ learners: 0, lessons: 0, rating: 0, ratings: 0 });
@@ -189,7 +189,7 @@ export function Landing({ loggedIn, firstName, authMode }: { loggedIn: boolean; 
                 Go to my dashboard <ArrowRight size={18} />
               </Link>
             ) : (
-              <AuthForm initial={authMode} />
+              <AuthForm initial={authMode} google={google} error={authError} />
             )}
           </div>
         </motion.div>

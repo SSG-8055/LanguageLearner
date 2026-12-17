@@ -86,9 +86,29 @@ You should see the tables being created. You only need to do this once (and agai
    - `AI_API_KEY`
    - `AI_MODEL`
    - `AI_STT_MODEL`
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (optional, see Step 5b)
 4. Click **Deploy**. After a minute or two you get a live URL like `babelfire.vercel.app`.
 
 Want a nicer address? In the Vercel project, open **Settings → Domains** and set a project name such as `babelfire` or connect your own domain.
+
+## Step 5b. Turn on "Continue with Google" (optional)
+
+The Google button only shows on the login form once these two variables exist. Without them, email and password sign-in works as normal.
+
+1. Open <https://console.cloud.google.com/> and create a project (any name, for example `Babelfire`).
+2. Go to **APIs & Services → OAuth consent screen** (newer consoles call it **Google Auth Platform → Branding**). Pick **External**, fill in the app name, your support email and developer email, and save. Under **Audience**, press **Publish app** so anyone can sign in, not only test users.
+3. Go to **APIs & Services → Credentials → Create credentials → OAuth client ID**.
+   - Application type: **Web application**
+   - Authorized JavaScript origins: `https://your-app.vercel.app` (your real Vercel address) and `http://localhost:3000`
+   - Authorized redirect URIs: `https://your-app.vercel.app/api/auth/google/callback` and `http://localhost:3000/api/auth/google/callback`
+4. Press **Create** and copy the **Client ID** and **Client secret**.
+5. In Vercel, open **Settings → Environment Variables** and add:
+   - `GOOGLE_CLIENT_ID` = the client ID (ends in `.apps.googleusercontent.com`)
+   - `GOOGLE_CLIENT_SECRET` = the client secret (starts with `GOCSPX-`)
+   - `APP_URL` = `https://your-app.vercel.app` (optional, but recommended when you use a custom domain, so the redirect address always matches)
+6. Open **Deployments**, press **⋯ → Redeploy** on the latest one. Env changes only apply after a redeploy.
+
+If someone already signed up with email and then uses Google with the same address, Babelfire links the two, so they land in the same account. New Google users go through the short onboarding to pick their mother tongue, country and first language.
 
 ## Step 6. Try it
 
@@ -105,6 +125,9 @@ Push to the `main` branch and Vercel redeploys on its own. If an update changes 
 ## Troubleshooting
 
 - **"Something went wrong" on signup:** `DATABASE_URL` is wrong or Step 4 was skipped. Check the variable in Vercel and run `npm run db:push`.
+- **"Something went wrong" when logging back in after an update:** the app now adds any missing columns to your database automatically on the first request, so just reload once. If it still fails, run `npm run db:push` from your computer.
+- **Google says "redirect_uri_mismatch":** the redirect URI in Google Cloud must match your site exactly, including `https://` and `/api/auth/google/callback`. Add the exact address shown in the error, or set `APP_URL` in Vercel and redeploy.
+- **Google button is missing:** `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` isn't set in Vercel, or you haven't redeployed since adding them.
 - **Logged out on every refresh:** `AUTH_SECRET` is missing in Vercel. Add it and redeploy.
 - **The tutor gives short offline answers or "couldn't reach my AI brain":** open **Settings → AI tutor status** to see the reason. Usually `AI_API_KEY` is missing, wrong, or pasted with quotes. Fix it in Vercel, then redeploy (env changes need a redeploy).
 - **The voice tutor doesn't speak:** check your volume, and that your device has a voice installed for the language (Windows: Settings → Time & language → Speech → Add voices). Chrome and Edge also include online voices.

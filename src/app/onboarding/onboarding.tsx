@@ -9,7 +9,8 @@ import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar } from "@/components/avatar";
 import { api, cn, confetti } from "@/lib/client";
-import { getLanguage, type Language } from "@/lib/languages";
+import { NATIVE_OPTIONS, type Language } from "@/lib/languages";
+import { COUNTRIES } from "@/lib/countries";
 import { STAGES } from "@/lib/curriculum";
 import { BASE_AVATARS, AVATAR_COLORS } from "@/lib/gamification";
 import { speak } from "@/lib/speech";
@@ -27,7 +28,7 @@ const GOALS = [
   { xp: 200, label: "Insane", desc: "40 min / day", emoji: "🚀" },
 ];
 
-export function Onboarding({ name, native }: { name: string; native: string }) {
+export function Onboarding({ name, native, country: initialCountry }: { name: string; native: string; country?: string }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [lang, setLang] = useState<Language | null>(null);
@@ -35,6 +36,8 @@ export function Onboarding({ name, native }: { name: string; native: string }) {
   const [goal, setGoal] = useState(50);
   const [avatar, setAvatar] = useState(BASE_AVATARS[0]);
   const [color, setColor] = useState<string>("violet");
+  const [mother, setMother] = useState(native || "en");
+  const [country, setCountry] = useState(initialCountry || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -44,7 +47,7 @@ export function Onboarding({ name, native }: { name: string; native: string }) {
     setErr("");
     try {
       await api("/api/languages", { method: "POST", json: { lang: lang.code, startStage: level } });
-      await api("/api/me", { method: "PATCH", json: { dailyGoal: goal, avatar, avatarColor: color, onboarded: true } });
+      await api("/api/me", { method: "PATCH", json: { dailyGoal: goal, avatar, avatarColor: color, nativeLanguage: mother, ...(country ? { country } : {}), onboarded: true } });
       confetti({ big: true });
       router.push("/learn");
       router.refresh();
@@ -158,7 +161,28 @@ export function Onboarding({ name, native }: { name: string; native: string }) {
                         </button>
                       ))}
                     </div>
-                    <p className="text-sm text-muted">Mother tongue: {getLanguage(native)?.name}. The AI helper will understand it, plus any mix.</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">Your mother tongue</span>
+                        <select className="input" value={mother} onChange={(e) => setMother(e.target.value)}>
+                          {NATIVE_OPTIONS.map((l) => (
+                            <option key={l.code} value={l.code}>
+                              {l.flag} {l.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">Country</span>
+                        <select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>
+                          <option value="">Choose…</option>
+                          {COUNTRIES.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <p className="text-sm text-muted">Lingo understands your mother tongue, plus any mix. Meanings in lessons appear in it and in English.</p>
                   </div>
                 </div>
               </>
