@@ -1,0 +1,28 @@
+import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { requireUser, HttpError } from "@/lib/auth";
+import { handler, json } from "@/lib/api";
+import { SHOP_ITEMS } from "@/lib/gamification";
+
+export const POST = handler(async (req: Request) => {
+  const u = await requireUser();
+  const { itemId } = z.object({ itemId: z.string() }).parse(await req.json());
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  if (!item) throw new HttpError(404, "Item not found");
+  if (u.gems < item.price) throw new HttpError(400, "Not enough gems. Finish quests and lessons to earn more!");
+  const patch: Partial<typeof users.$inferInsert> = { gems: u.gems - item.price };
+  if (item.id === "freeze") {
+    if (u.streakFreezes >= 5) throw new HttpError(400, "You already hold the maximum of 5 freezes.");
+    patch.streakFreezes = u.streakFreezes + 1;
+  } else if (item.id === "boost") {
+    const from = u.xpBoostUntil && u.xpBoostUntil.getTime() > Date.now() ? u.xpBoostUntil.getTime() : Date.now();
+    patch.xpBoostUntil = new Date(from + 30 * 60_000);
+  } else {
+    if (u.ownedItems.includes(item.id)) throw new HttpError(400, "You already own this.");
+    patch.ownedItems = [...u.ownedItems, item.id];
+  }
+  await db.update(users).set(patch).where(eq(users.id, u.id));
+  return json({ ok: true });
+});
