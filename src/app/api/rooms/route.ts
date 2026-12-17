@@ -6,6 +6,7 @@ import { requireUser, HttpError } from "@/lib/auth";
 import { handler, json } from "@/lib/api";
 import { buildArenaQuestions } from "@/lib/curriculum";
 import { getLanguage } from "@/lib/languages";
+import { formatOf } from "@/lib/arena";
 
 function code() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -20,6 +21,7 @@ export const GET = handler(async () => {
       code: rooms.code,
       name: rooms.name,
       lang: rooms.lang,
+      format: rooms.format,
       status: rooms.status,
       host: users.username,
       hostAvatar: users.avatar,
@@ -36,7 +38,7 @@ export const GET = handler(async () => {
 export const POST = handler(async (req: Request) => {
   const me = await requireUser();
   const body = z
-    .object({ lang: z.string(), name: z.string().trim().max(40).default(""), isPublic: z.boolean().default(true), rounds: z.number().int().min(5).max(20).default(10) })
+    .object({ lang: z.string(), name: z.string().trim().max(40).default(""), isPublic: z.boolean().default(true), rounds: z.number().int().min(5).max(20).optional(), format: z.string().default("classic") })
     .parse(await req.json());
   const language = getLanguage(body.lang);
   if (!language) throw new HttpError(400, "Unknown language");
@@ -47,7 +49,8 @@ export const POST = handler(async (req: Request) => {
     hostId: me.id,
     lang: body.lang,
     isPublic: body.isPublic,
-    questions: buildArenaQuestions(body.lang, `room:${c}`, body.rounds),
+    format: formatOf(body.format).id,
+    questions: buildArenaQuestions(body.lang, `room:${c}`, body.rounds ?? formatOf(body.format).count, formatOf(body.format).id),
   });
   await db.insert(roomPlayers).values({ roomCode: c, userId: me.id });
   return json({ code: c });

@@ -103,6 +103,11 @@ export type BadgeCtx = {
   following: number;
   hour: number;
   maxLangLessons: number;
+  level: number;
+  gems: number;
+  banners: number;
+  formatWins: Record<string, number>;
+  formatsPlayed: number;
 };
 
 export const BADGES: { id: string; name: string; desc: string; emoji: string; tier: "bronze" | "silver" | "gold" | "legend"; test: (c: BadgeCtx) => boolean }[] = [
@@ -136,7 +141,66 @@ export const BADGES: { id: string; name: string; desc: string; emoji: string; ti
   { id: "early-bird", name: "Early Bird", desc: "Learn before 7 AM", emoji: "🐦", tier: "bronze", test: (c) => c.hour >= 4 && c.hour < 7 },
   { id: "critic", name: "Critic", desc: "Rate the app", emoji: "📝", tier: "bronze", test: (c) => c.rated },
   { id: "social", name: "Social Butterfly", desc: "Follow 3 learners", emoji: "🦋", tier: "bronze", test: (c) => c.following >= 3 },
+  // ---- streaks & study ----
+  { id: "streak-14", name: "Fortnight Fire", desc: "Reach a 14 day streak", emoji: "🧨", tier: "silver", test: (c) => c.longestStreak >= 14 },
+  { id: "streak-50", name: "Wildfire", desc: "Reach a 50 day streak", emoji: "🌪️", tier: "gold", test: (c) => c.longestStreak >= 50 },
+  { id: "streak-365", name: "Year of Fire", desc: "Reach a 365 day streak", emoji: "🐲", tier: "legend", test: (c) => c.longestStreak >= 365 },
+  { id: "lessons-500", name: "Lesson Machine", desc: "Complete 500 lessons", emoji: "🤖", tier: "legend", test: (c) => c.lessons >= 500 },
+  { id: "stage-c1", name: "C1 Certified", desc: "Finish the Strategist stage in any language", emoji: "🧠", tier: "gold", test: (c) => c.maxLangLessons >= 160 },
+  { id: "xp-5k", name: "Shooting Star", desc: "Earn 5,000 XP", emoji: "🌠", tier: "silver", test: (c) => c.xp >= 5000 },
+  { id: "xp-100k", name: "Infinite", desc: "Earn 100,000 XP", emoji: "♾️", tier: "legend", test: (c) => c.xp >= 100000 },
+  { id: "level-10", name: "Double Digits", desc: "Reach level 10", emoji: "🔟", tier: "silver", test: (c) => c.level >= 10 },
+  { id: "level-25", name: "Veteran", desc: "Reach level 25", emoji: "🎖️", tier: "gold", test: (c) => c.level >= 25 },
+  { id: "level-50", name: "Mythic", desc: "Reach level 50", emoji: "🦄", tier: "legend", test: (c) => c.level >= 50 },
+  { id: "voice-500", name: "Golden Voice", desc: "Talk 500 times with the voice tutor", emoji: "🎤", tier: "legend", test: (c) => c.voiceTurns >= 500 },
+  // ---- arena ----
+  { id: "duel-100", name: "Arena Legend", desc: "Win 100 duels", emoji: "🐉", tier: "legend", test: (c) => c.duelsWon >= 100 },
+  { id: "room-5", name: "Room Royalty", desc: "Win 5 multiplayer rooms", emoji: "🎪", tier: "gold", test: (c) => c.roomsWon >= 5 },
+  { id: "room-25", name: "Party Boss", desc: "Win 25 multiplayer rooms", emoji: "🥳", tier: "legend", test: (c) => c.roomsWon >= 25 },
+  { id: "arena-1600", name: "Master Duelist", desc: "Reach 1600 arena rating", emoji: "🔮", tier: "gold", test: (c) => c.arenaRating >= 1600 },
+  { id: "arena-1800", name: "Grandmaster", desc: "Reach 1800 arena rating", emoji: "🧙", tier: "legend", test: (c) => c.arenaRating >= 1800 },
+  { id: "win-blitz", name: "Lightning Fast", desc: "Win a Blitz duel", emoji: "⚡", tier: "silver", test: (c) => (c.formatWins.blitz ?? 0) >= 1 },
+  { id: "win-listening", name: "Golden Ears", desc: "Win an Ear Battle duel", emoji: "👂", tier: "silver", test: (c) => (c.formatWins.listening ?? 0) >= 1 },
+  { id: "win-translate", name: "Living Dictionary", desc: "Win a Translator duel", emoji: "📖", tier: "silver", test: (c) => (c.formatWins.translate ?? 0) >= 1 },
+  { id: "win-emoji", name: "Emoji Whisperer", desc: "Win an Emoji Rush duel", emoji: "😜", tier: "bronze", test: (c) => (c.formatWins.emoji ?? 0) >= 1 },
+  { id: "win-spelling", name: "Spelling Champion", desc: "Win a Spelling Bee duel", emoji: "🐝", tier: "silver", test: (c) => (c.formatWins.spelling ?? 0) >= 1 },
+  { id: "win-sudden", name: "Survivor", desc: "Win a Sudden Death duel", emoji: "💀", tier: "gold", test: (c) => (c.formatWins.sudden ?? 0) >= 1 },
+  { id: "win-mayhem", name: "Chaos Master", desc: "Win a Mayhem duel", emoji: "🎲", tier: "gold", test: (c) => (c.formatWins.mayhem ?? 0) >= 1 },
+  { id: "all-formats", name: "Arena Explorer", desc: "Play all 8 duel types", emoji: "🧭", tier: "silver", test: (c) => c.formatsPlayed >= 8 },
+  // ---- collecting & social ----
+  { id: "gems-1000", name: "Gem Hoarder", desc: "Hold 1,000 gems at once", emoji: "💰", tier: "gold", test: (c) => c.gems >= 1000 },
+  { id: "banners-5", name: "Collector", desc: "Own 5 profile banners", emoji: "🖼️", tier: "silver", test: (c) => c.banners >= 5 },
+  { id: "social-10", name: "Influencer", desc: "Follow 10 learners", emoji: "📣", tier: "silver", test: (c) => c.following >= 10 },
 ];
+
+/** Profile banners: the big cover behind your profile. Some are bought with gems, some are earned. */
+export type Banner = { id: string; name: string; emoji: string; bg: string; price?: number; badge?: string; hint?: string };
+export const BANNERS: Banner[] = [
+  { id: "aurora", name: "Aurora", emoji: "🌌", bg: "linear-gradient(120deg,#8b6dff,#ff5ec4 55%,#5ce1e6)" },
+  { id: "lime-wave", name: "Lime Wave", emoji: "🌊", bg: "linear-gradient(135deg,#c6ff3d,#5ce1e6 60%,#2a6bff)" },
+  { id: "sunset", name: "Sunset Boulevard", emoji: "🌇", bg: "linear-gradient(135deg,#ff9a3d,#ff5a5f 45%,#8b3dff)", price: 250 },
+  { id: "ocean", name: "Deep Ocean", emoji: "🐋", bg: "radial-gradient(circle at 20% 20%,#5ce1e6,transparent 45%),linear-gradient(160deg,#0a3d62,#062a49 60%,#01111f)", price: 250 },
+  { id: "sakura", name: "Sakura Bloom", emoji: "🌸", bg: "radial-gradient(circle at 80% 30%,#fff0f6,transparent 35%),linear-gradient(135deg,#ffb7d5,#ff7eb6 50%,#c84b9e)", price: 350 },
+  { id: "diwali", name: "Festival of Lights", emoji: "🪔", bg: "radial-gradient(circle at 15% 80%,#ffd166,transparent 30%),radial-gradient(circle at 85% 20%,#ff9f1c,transparent 30%),linear-gradient(135deg,#5a189a,#9d0208)", price: 350 },
+  { id: "neon-city", name: "Neon City", emoji: "🌃", bg: "repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 2px,transparent 2px 40px),linear-gradient(135deg,#ff00c8,#2d00f7 55%,#00f0ff)", price: 450 },
+  { id: "jungle", name: "Jungle Trek", emoji: "🌴", bg: "radial-gradient(circle at 70% 30%,#b7e4c7,transparent 35%),linear-gradient(135deg,#1b4332,#2d6a4f 50%,#95d5b2)", price: 300 },
+  { id: "arctic", name: "Arctic Glow", emoji: "❄️", bg: "radial-gradient(circle at 30% 30%,#ffffff,transparent 40%),linear-gradient(135deg,#a2d2ff,#cdb4db 60%,#e0fbfc)", price: 300 },
+  { id: "retro", name: "Retro Wave", emoji: "📼", bg: "repeating-linear-gradient(0deg,rgba(255,255,255,.08) 0 2px,transparent 2px 18px),linear-gradient(180deg,#2b1055,#d53369 60%,#ffcb6b)", price: 500 },
+  { id: "matrix", name: "Code Rain", emoji: "💻", bg: "repeating-linear-gradient(90deg,rgba(0,255,120,.18) 0 1px,transparent 1px 14px),linear-gradient(180deg,#001b0e,#003d1f)", price: 500 },
+  { id: "rainbow", name: "Pride Rainbow", emoji: "🌈", bg: "linear-gradient(90deg,#ff5a5f,#ffb84d,#ffe66d,#c6ff3d,#5ce1e6,#8b6dff,#ff5ec4)", price: 400 },
+  { id: "lava", name: "Lava Core", emoji: "🌋", bg: "radial-gradient(circle at 50% 120%,#ffb703,transparent 50%),linear-gradient(160deg,#370617,#9d0208 50%,#f48c06)", badge: "streak-30", hint: "Earn the Inferno badge (30 day streak)" },
+  { id: "galaxy", name: "Galaxy Brain", emoji: "🪐", bg: "radial-gradient(circle at 20% 30%,rgba(255,255,255,.7) 0 1px,transparent 2px),radial-gradient(circle at 70% 60%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 40% 80%,#ff5ec4,transparent 40%),linear-gradient(135deg,#10002b,#3c096c 50%,#240046)", badge: "xp-10k", hint: "Earn the Supernova badge (10,000 XP)" },
+  { id: "arena-gold", name: "Champion's Gold", emoji: "🏆", bg: "radial-gradient(circle at 70% 20%,#fff3b0,transparent 35%),linear-gradient(135deg,#b8860b,#ffd700 50%,#8a6d00)", badge: "duel-10", hint: "Earn the Duelist badge (10 duel wins)" },
+  { id: "dragon", name: "Dragon Fire", emoji: "🐉", bg: "radial-gradient(circle at 80% 80%,#ffd166,transparent 35%),linear-gradient(135deg,#03071e,#6a040f 45%,#e85d04)", badge: "win-sudden", hint: "Win a Sudden Death duel" },
+  { id: "polyglot", name: "Tower of Babel", emoji: "🗼", bg: "repeating-conic-gradient(from 0deg,#8b6dff 0 15deg,#5ce1e6 15deg 30deg,#c6ff3d 30deg 45deg,#ff5ec4 45deg 60deg)", badge: "polyglot", hint: "Learn 5 languages (Polyglot badge)" },
+  { id: "legend", name: "Legend's Crown", emoji: "👑", bg: "radial-gradient(circle at 50% 0%,#fff,transparent 30%),linear-gradient(135deg,#1a1a1a,#3a2a00 40%,#ffd700)", badge: "stage-pro", hint: "Finish a whole roadmap (Legend Certified)" },
+];
+export const BANNER_MAP = Object.fromEntries(BANNERS.map((b) => [b.id, b])) as Record<string, Banner>;
+
+/** Banners a user can use right now. */
+export function unlockedBanners(owned: string[], badges: string[]) {
+  return BANNERS.filter((b) => (!b.price && !b.badge) || owned.includes(`banner:${b.id}`) || (b.badge && badges.includes(b.badge))).map((b) => b.id);
+}
 
 export const BADGE_MAP = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 

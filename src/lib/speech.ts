@@ -43,18 +43,65 @@ export function rate() {
   return Number.isFinite(r) && r > 0.4 && r < 2 ? r : 1;
 }
 
+// Chrome drops the onend callback if the utterance object is garbage-collected, which leaves
+// the tutor stuck "speaking" forever. Keeping a reference here prevents that.
+const liveUtterances = new Set<SpeechSynthesisUtterance>();
+let unlocked = false;
+
+/** Call inside a click/tap handler. Some browsers only allow speech after a user gesture. */
+export function unlockSpeech() {
+  if (!ttsSupported() || unlocked) return;
+  unlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    liveUtterances.add(u);
+    u.onend = u.onerror = () => liveUtterances.delete(u);
+    speechSynthesis.speak(u);
+  } catch {
+    /* ignore */
+  }
+  loadVoices();
+}
+
 export async function speak(text: string, lang: string, opts: { rate?: number } = {}): Promise<void> {
   if (!ttsSupported() || !text.trim()) return;
   await loadVoices();
+  if (speechSynthesis.paused) speechSynthesis.resume();
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
     const v = pickVoice(lang);
     if (v) u.voice = v;
-    u.rate = opts.rate ?? rate();
+    else if (!lang.toLowerCase().startsWith("en")) {
+      // no installed voice for this language: let the browser pick its default for the language tag
+      u.lang = lang;
+    }
+    const r = opts.rate ?? rate();
+    u.rate = r;
     u.pitch = 1;
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    let done = false;
+    let keepAlive = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(watchdog);
+      clearInterval(keepAlive);
+      liveUtterances.delete(u);
+      resolve();
+    };
+    // Safety net: never wait forever if the browser forgets to fire onend.
+    const watchdog = setTimeout(finish, Math.max(4000, (text.length * 95) / r + 2500));
+    // Chrome pauses long speech after ~15s; nudging it keeps it going.
+    keepAlive = window.setInterval(() => {
+      if (speechSynthesis.speaking && !speechSynthesis.paused) {
+        speechSynthesis.pause();
+        speechSynthesis.resume();
+      }
+    }, 10000);
+    u.onend = finish;
+    u.onerror = finish;
+    liveUtterances.add(u);
     speechSynthesis.speak(u);
   });
 }
@@ -211,10 +258,19 @@ export function listen(opts: {
       }
       opts.onInterim?.((finalText + " " + interim).trim());
     };
+    let fallback: Listener | null = null;
     rec.onerror = (e) => {
-      if (e.error !== "no-speech" && e.error !== "aborted") opts.onError?.(e.error === "not-allowed" ? "Microphone permission was blocked." : `Mic error: ${e.error}`);
+      if (e.error === "network" || e.error === "service-not-allowed" || e.error === "language-not-supported") {
+        // the browser's own recognizer is unavailable here: record and transcribe on the server instead
+        sent = true;
+        stopMeter();
+        fallback = recordAndTranscribe(opts);
+        return;
+      }
+      if (e.error !== "no-speech" && e.error !== "aborted") opts.onError?.(e.error === "not-allowed" ? "Microphone permission was blocked. Click the lock icon in the address bar and allow the microphone." : `Mic error: ${e.error}`);
     };
     rec.onend = () => {
+      if (fallback) return;
       stopMeter();
       if (!sent && finalText.trim()) {
         sent = true;
@@ -228,7 +284,14 @@ export function listen(opts: {
     } catch {
       opts.onError?.("Could not start the microphone.");
     }
-    return { stop: () => rec.stop(), abort: () => { sent = true; rec.abort(); } };
+    return {
+      stop: () => (fallback ? fallback.stop() : rec.stop()),
+      abort: () => {
+        sent = true;
+        if (fallback) fallback.abort();
+        else rec.abort();
+      },
+    };
   }
   return recordAndTranscribe(opts);
 }
@@ -292,7 +355,9 @@ function recordAndTranscribe(opts: Parameters<typeof listen>[0]): Listener {
         opts.onInterim?.("Transcribing…");
         try {
           const fd = new FormData();
-          fd.append("audio", new Blob(chunks, { type: rec?.mimeType || "audio/webm" }));
+          const raw = new Blob(chunks, { type: rec?.mimeType || "audio/webm" });
+          const wav = await toWav(raw).catch(() => null);
+          fd.append("audio", wav ?? raw, wav ? "speech.wav" : "speech.webm");
           fd.append("language", opts.lang === "auto" ? "auto" : opts.lang.split("-")[0]);
           const res = await fetch("/api/ai/transcribe", { method: "POST", body: fd });
           const j = await res.json();
@@ -350,12 +415,36 @@ export async function streamTutor(
   onDelta: (d: string, full: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const res = await fetch("/api/ai/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-tz-offset": String(new Date().getTimezoneOffset()) },
-    body: JSON.stringify(body),
-    signal,
-  });
+  // Our own controller adds a timeout, so the UI never spins forever if the AI provider stalls.
+  const ac = new AbortController();
+  let timedOut = false;
+  const onAbort = () => ac.abort();
+  signal?.addEventListener("abort", onAbort);
+  let timer = setTimeout(() => {
+    timedOut = true;
+    ac.abort();
+  }, 30000);
+  const bump = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, ms);
+  };
+  let res: Response;
+  try {
+    res = await fetch("/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-tz-offset": String(new Date().getTimezoneOffset()) },
+      body: JSON.stringify(body),
+      signal: ac.signal,
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    if (timedOut) throw new Error("The AI took too long to answer. Please try again.");
+    throw e;
+  }
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => ({ error: "Tutor unavailable" }));
     throw new Error(j.error ?? "Tutor unavailable");
@@ -363,12 +452,58 @@ export async function streamTutor(
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const d = dec.decode(value, { stream: true });
-    full += d;
-    onDelta(d, full);
+  try {
+    for (;;) {
+      bump(full ? 20000 : 30000);
+      const { done, value } = await reader.read();
+      if (done) break;
+      const d = dec.decode(value, { stream: true });
+      full += d;
+      onDelta(d, full);
+    }
+  } catch (e) {
+    if (timedOut) {
+      if (full) return full;
+      throw new Error("The AI took too long to answer. Please try again.");
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
   return full;
+}
+
+/** Converts any recorded audio to 16 kHz mono WAV, which every speech-to-text API accepts. */
+async function toWav(blob: Blob): Promise<Blob> {
+  const buf = await blob.arrayBuffer();
+  const ctx = new AudioContext();
+  const audio = await ctx.decodeAudioData(buf);
+  ctx.close().catch(() => {});
+  const rate = 16000;
+  const len = Math.ceil(audio.duration * rate);
+  const off = new OfflineAudioContext(1, len, rate);
+  const src = off.createBufferSource();
+  src.buffer = audio;
+  src.connect(off.destination);
+  src.start();
+  const out = await off.startRendering();
+  const pcm = out.getChannelData(0);
+  const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const w = (o: number, str: string) => [...str].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  w(8, "WAVE");
+  w(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  w(36, "data");
+  view.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
+  return new Blob([view], { type: "audio/wav" });
 }

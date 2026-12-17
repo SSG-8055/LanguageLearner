@@ -2,39 +2,121 @@ import { getLanguage } from "./languages";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
-export function aiConfigured() {
-  return !!(process.env.AI_API_KEY && process.env.AI_BASE_URL);
+/** Reads an env var and strips stray quotes or spaces (a very common copy-paste mistake in hosting dashboards). */
+function env(name: string) {
+  return (process.env[name] ?? "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
 }
 
-function base() {
-  return (process.env.AI_BASE_URL ?? "").replace(/\/$/, "");
+export type AiProvider = "groq" | "gemini" | "openai" | "openrouter" | "custom";
+
+const DEFAULTS: Record<Exclude<AiProvider, "custom">, { base: string; models: string[]; stt?: string }> = {
+  groq: { base: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"], stt: "whisper-large-v3-turbo" },
+  gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", models: ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"] },
+  openai: { base: "https://api.openai.com/v1", models: ["gpt-4o-mini"], stt: "whisper-1" },
+  openrouter: { base: "https://openrouter.ai/api/v1", models: ["meta-llama/llama-3.3-70b-instruct"] },
+};
+
+/** Works out the provider, URL and models from whatever the owner configured. Only AI_API_KEY is strictly needed. */
+export function aiConfig() {
+  const key = env("AI_API_KEY") || env("GROQ_API_KEY") || env("GEMINI_API_KEY") || env("GOOGLE_API_KEY") || env("OPENAI_API_KEY");
+  let base = env("AI_BASE_URL").replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
+  let provider: AiProvider = "custom";
+  if (/groq\.com/.test(base)) provider = "groq";
+  else if (/googleapis\.com/.test(base)) provider = "gemini";
+  else if (/openai\.com/.test(base)) provider = "openai";
+  else if (/openrouter\.ai/.test(base)) provider = "openrouter";
+  else if (!base) {
+    if (key.startsWith("gsk_")) provider = "groq";
+    else if (key.startsWith("AIza")) provider = "gemini";
+    else if (key.startsWith("sk-or-")) provider = "openrouter";
+    else if (key.startsWith("sk-")) provider = "openai";
+  }
+  // A key from one provider pasted next to another provider's URL: trust the key.
+  if (key.startsWith("gsk_") && provider !== "groq") provider = "groq";
+  if (key.startsWith("AIza") && provider !== "gemini") provider = "gemini";
+  if (provider !== "custom") {
+    const d = DEFAULTS[provider];
+    if (!base || !base.includes(new URL(d.base).host)) base = d.base;
+  }
+  if (provider === "gemini" && !/\/openai$/.test(base)) base = base.replace(/\/v1beta.*$/, "") + "/v1beta/openai";
+  const chosen = env("AI_MODEL");
+  const fallbacks = provider === "custom" ? [] : DEFAULTS[provider].models;
+  const models = [...new Set([chosen, ...fallbacks].filter(Boolean))];
+  const stt = env("AI_STT_MODEL") || (provider === "custom" ? "whisper-large-v3-turbo" : DEFAULTS[provider].stt ?? "");
+  return { key, base, provider, models, stt };
+}
+
+export function aiConfigured() {
+  const c = aiConfig();
+  return !!(c.key && c.base && c.models.length);
+}
+
+/** Turns a raw provider error into a short, human explanation. */
+export function explainAiError(status: number, body: string) {
+  const b = body.toLowerCase();
+  if (status === 401 || status === 403 || b.includes("api key") || b.includes("api_key") || b.includes("unauthorized") || b.includes("permission"))
+    return "The AI key was rejected. Check AI_API_KEY in your hosting settings (no quotes, no spaces) and redeploy.";
+  if (status === 404 || (b.includes("model") && (b.includes("not found") || b.includes("does not exist") || b.includes("decommissioned"))))
+    return "The AI model name was not found. Remove AI_MODEL from your settings to use the default, then redeploy.";
+  if (status === 429 || b.includes("quota") || b.includes("rate limit"))
+    return "The free AI quota is busy right now (rate limit). Wait a minute and try again.";
+  if (status >= 500) return "The AI provider is having a moment. Try again in a few seconds.";
+  return `The AI request failed (${status}).`;
+}
+
+export class AiError extends Error {
+  constructor(public status: number, public friendly: string, public raw: string) {
+    super(friendly);
+  }
+}
+
+function extraFor(provider: AiProvider) {
+  // Gemini 3 models "think" by default, which burns output tokens and adds delay. Keep it light for chat.
+  return provider === "gemini" ? { reasoning_effort: "low" } : {};
+}
+
+async function callAi(body: Record<string, unknown>) {
+  const c = aiConfig();
+  if (!c.key) throw new AiError(0, "No AI key is set on the server.", "");
+  let last: AiError | null = null;
+  for (const model of c.models) {
+    const res = await fetch(`${c.base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
+      body: JSON.stringify({ model, ...extraFor(c.provider), ...body }),
+    }).catch((e) => {
+      last = new AiError(0, "Could not reach the AI provider. Check AI_BASE_URL.", String(e));
+      return null;
+    });
+    if (!res) continue;
+    if (res.ok) return res;
+    const text = await res.text().catch(() => "");
+    last = new AiError(res.status, explainAiError(res.status, text), text.slice(0, 400));
+    console.error(`[ai] ${c.provider} ${model} -> ${res.status}: ${text.slice(0, 300)}`);
+    // Only try the next model when the problem could be model specific.
+    if (last.friendly.startsWith("The AI key") || ![400, 404, 422, 429, 500, 502, 503].includes(res.status)) break;
+  }
+  throw last ?? new AiError(0, "The AI request failed.", "");
 }
 
 /** Streams plain text deltas from any OpenAI-compatible chat completions API. */
 export async function streamChat(messages: ChatMsg[], opts: { temperature?: number; maxTokens?: number } = {}) {
-  const res = await fetch(`${base()}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.AI_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.AI_MODEL ?? "llama-3.3-70b-versatile",
-      messages,
-      stream: true,
-      temperature: opts.temperature ?? 0.7,
-      max_tokens: opts.maxTokens ?? 700,
-    }),
+  const res = await callAi({
+    messages,
+    stream: true,
+    temperature: opts.temperature ?? 0.7,
+    max_tokens: opts.maxTokens ?? 1200,
   });
-  if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`AI request failed (${res.status}): ${text.slice(0, 200)}`);
-  }
-  const reader = res.body.getReader();
+  const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buf = "";
+  let sent = false;
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const { done, value } = await reader.read();
       if (done) {
+        if (!sent) controller.enqueue(encoder.encode("Hmm, I lost my words for a second. Could you say that once more?"));
         controller.close();
         return;
       }
@@ -49,7 +131,10 @@ export async function streamChat(messages: ChatMsg[], opts: { temperature?: numb
         try {
           const j = JSON.parse(data);
           const delta = j.choices?.[0]?.delta?.content;
-          if (delta) controller.enqueue(encoder.encode(delta));
+          if (delta) {
+            sent = true;
+            controller.enqueue(encoder.encode(delta));
+          }
         } catch {
           /* ignore keep-alive or partial lines */
         }
@@ -62,23 +147,32 @@ export async function streamChat(messages: ChatMsg[], opts: { temperature?: numb
 }
 
 /** Non-streaming JSON completion. */
-export async function completeJson<T>(messages: ChatMsg[], maxTokens = 2500): Promise<T> {
-  const res = await fetch(`${base()}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.AI_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.AI_MODEL ?? "llama-3.3-70b-versatile",
-      messages,
-      temperature: 0.6,
-      max_tokens: maxTokens,
-      response_format: { type: "json_object" },
-    }),
+export async function completeJson<T>(messages: ChatMsg[], maxTokens = 4000): Promise<T> {
+  const c = aiConfig();
+  const res = await callAi({
+    messages,
+    temperature: 0.6,
+    max_tokens: maxTokens,
+    ...(c.provider === "gemini" ? {} : { response_format: { type: "json_object" } }),
   });
-  if (!res.ok) throw new Error(`AI request failed (${res.status})`);
   const j = await res.json();
   const text: string = j.choices?.[0]?.message?.content ?? "{}";
   const m = text.match(/\{[\s\S]*\}/);
   return JSON.parse(m ? m[0] : text) as T;
+}
+
+/** Tiny live check used by the settings page so the owner can see if AI works. */
+export async function aiHealth() {
+  const c = aiConfig();
+  if (!c.key) return { ok: false, provider: c.provider, model: null as string | null, message: "No AI key set. The app runs in offline mode." };
+  try {
+    const res = await callAi({ messages: [{ role: "user", content: "Reply with the single word: ok" }], max_tokens: 200 });
+    const j = await res.json();
+    return { ok: true, provider: c.provider, model: (j.model as string) ?? c.models[0], message: "AI is connected and answering." };
+  } catch (e) {
+    const err = e as AiError;
+    return { ok: false, provider: c.provider, model: c.models[0] ?? null, message: err.friendly ?? String(e) };
+  }
 }
 
 export type TutorMode = "tutor" | "chat" | "roleplay" | "lesson";

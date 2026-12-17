@@ -22,7 +22,8 @@ type Room = {
   hostId: string;
   startedAt: string | null;
   questionMs: number;
-  questions: { prompt: string; options: string[]; hint?: string }[];
+  format?: { id: string; name: string; emoji: string; suddenDeath?: boolean };
+  questions: { prompt: string; options: string[]; hint?: string; audio?: string; visual?: string }[];
   players: Player[];
   joined: boolean;
   myProgress: number;
@@ -112,7 +113,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           <div className="flex-1">
             <h1 className="font-display text-2xl font-black">{r.name}</h1>
             <div className="text-sm text-muted">
-              {lang?.name} · {r.players.length}/12 players · {r.status === "lobby" ? "In lobby" : r.status === "active" ? "Battle in progress" : "Finished"}
+              {r.format?.emoji} {r.format?.name} · {lang?.name} · {r.players.length}/12 players · {r.status === "lobby" ? "In lobby" : r.status === "active" ? "Battle in progress" : "Finished"}
             </div>
           </div>
           <button
@@ -181,6 +182,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
                 questions={r.questions}
                 progress={r.myProgress}
                 questionMs={r.questionMs}
+                speech={lang?.speech}
+                suddenDeath={r.format?.suddenDeath}
                 onAnswer={async (q, choice, ms) => {
                   try {
                     const res = await api<{ correct: boolean; answer: number; points: number; state: Room }>(`/api/rooms/${code}`, { method: "POST", json: { action: "answer", q, choice, ms } });

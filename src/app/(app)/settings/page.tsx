@@ -11,7 +11,7 @@ import { ListenLangSelect, useListenLang } from "@/components/tutor";
 import { api, cn } from "@/lib/client";
 import { NATIVE_OPTIONS, getLanguage } from "@/lib/languages";
 import { COUNTRIES } from "@/lib/countries";
-import { AVATAR_COLORS, BASE_AVATARS, MYTHIC_AVATARS, SHOP_ITEMS, TITLES_FREE } from "@/lib/gamification";
+import { AVATAR_COLORS, BANNERS, BASE_AVATARS, MYTHIC_AVATARS, SHOP_ITEMS, TITLES_FREE, unlockedBanners } from "@/lib/gamification";
 import { speak } from "@/lib/speech";
 
 export default function SettingsPage() {
@@ -28,7 +28,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!me) return;
     const u = me.user;
-    setF({ name: u.name, bio: u.bio, avatar: u.avatar, avatarColor: u.avatarColor, country: u.country, region: u.region, city: u.city, college: u.college, nativeLanguage: u.nativeLanguage, dailyGoal: u.dailyGoal, title: u.title });
+    setF({ name: u.name, bio: u.bio, avatar: u.avatar, avatarColor: u.avatarColor, country: u.country, region: u.region, city: u.city, college: u.college, nativeLanguage: u.nativeLanguage, dailyGoal: u.dailyGoal, title: u.title, banner: u.banner ?? "aurora" });
     setRate(Number(localStorage.getItem("lv-rate") ?? "1"));
     setSound(localStorage.getItem("lv-sound") !== "off");
   }, [me]);
@@ -75,6 +75,16 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
+        <L label="Profile banner">
+          <div className="flex flex-wrap gap-2">
+            {BANNERS.filter((b) => unlockedBanners(u.ownedItems, me.badges.map((x) => x.badgeId)).includes(b.id)).map((b) => (
+              <button key={b.id} type="button" title={b.name} onClick={() => setF({ ...f, banner: b.id })} className={cn("h-10 w-20 rounded-xl border-2 border-transparent", f.banner === b.id && "border-lime")} style={{ background: b.bg }} />
+            ))}
+            <a href="/shop" className="flex h-10 items-center rounded-xl border border-dashed border-line px-3 text-xs font-bold text-muted hover:text-fg">
+              + More in the shop
+            </a>
+          </div>
+        </L>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <L label="Name">
             <input className="input" value={String(f.name ?? "")} onChange={set("name")} />
@@ -185,6 +195,8 @@ export default function SettingsPage() {
         </div>
       </Section>
 
+      <AiStatus />
+
       <Section title="Account">
         <div className="text-sm text-muted">
           Signed in as <b className="text-fg">{u.email}</b> (@{u.username})
@@ -219,5 +231,37 @@ function L({ label, children }: { label: string; children: React.ReactNode }) {
       <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">{label}</span>
       {children}
     </label>
+  );
+}
+
+function AiStatus() {
+  const [st, setSt] = useState<{ ok: boolean; provider: string; model: string | null; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    try {
+      setSt(await api("/api/ai/status"));
+    } catch (e) {
+      setSt({ ok: false, provider: "?", model: null, message: (e as Error).message });
+    }
+    setBusy(false);
+  };
+  useEffect(() => {
+    check();
+  }, []);
+  return (
+    <Section title="AI tutor status">
+      <div className={cn("flex items-start gap-3 rounded-2xl border p-4", st?.ok ? "border-lime/40 bg-lime/10" : "border-coral/40 bg-coral/10")}>
+        <span className="text-2xl">{!st ? "⏳" : st.ok ? "🟢" : "🔴"}</span>
+        <div className="flex-1 text-sm">
+          <div className="font-bold">{!st ? "Checking the AI connection…" : st.ok ? "Lingo's brain is online" : "Lingo's brain is offline"}</div>
+          {st && <div className="mt-0.5 text-muted">{st.message}</div>}
+          {st?.model && <div className="mt-1 font-mono text-xs text-muted">{st.provider} · {st.model}</div>}
+        </div>
+        <button onClick={check} disabled={busy} className="btn btn-ghost px-3 py-2 text-sm">
+          {busy ? <Loader2 className="animate-spin" size={14} /> : "Re-check"}
+        </button>
+      </div>
+    </Section>
   );
 }

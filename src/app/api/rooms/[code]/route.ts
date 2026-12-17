@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { rooms, roomPlayers, roomMessages, users } from "@/lib/db/schema";
 import { requireUser, HttpError } from "@/lib/auth";
 import { handler, json, todayStr } from "@/lib/api";
-import { pointsFor, publicQuestions, QUESTION_MS } from "@/lib/arena";
+import { formatOf, pointsFor, publicQuestions } from "@/lib/arena";
 import { awardXp, bumpDaily, checkBadges, tzFrom } from "@/lib/progress";
 
 type Ctx = { params: Promise<{ code: string }> };
@@ -40,7 +40,7 @@ async function view(code: string, meId: string, tz: number) {
   if (r.status === "active" && r.startedAt) {
     const ps = await db.select().from(roomPlayers).where(eq(roomPlayers.roomCode, r.code));
     const allDone = ps.length > 0 && ps.every((p) => p.finished);
-    const timeout = Date.now() - r.startedAt.getTime() > r.questions.length * QUESTION_MS + 30_000;
+    const timeout = Date.now() - r.startedAt.getTime() > r.questions.length * formatOf(r.format).ms + 30_000;
     if (allDone || timeout) {
       await finishRoom(r.code, tz);
       r = await load(code);
@@ -77,7 +77,8 @@ async function view(code: string, meId: string, tz: number) {
     isHost: r.hostId === meId,
     hostId: r.hostId,
     startedAt: r.startedAt,
-    questionMs: QUESTION_MS,
+    questionMs: formatOf(r.format).ms,
+    format: formatOf(r.format),
     questions: r.status === "lobby" ? [] : publicQuestions(r.questions),
     answers: r.status === "finished" ? r.questions.map((q) => q.answer) : undefined,
     players,
@@ -140,11 +141,13 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
     const q = r.questions[body.q];
     if (!q) throw new HttpError(400, "No such question");
     const correct = body.choice === q.answer;
-    const pts = pointsFor(correct, body.ms);
-    const finished = mine.progress + 1 >= r.questions.length;
+    const fmt = formatOf(r.format);
+    const pts = pointsFor(correct, body.ms, fmt.id);
+    const nextP = fmt.suddenDeath && !correct ? r.questions.length : mine.progress + 1;
+    const finished = nextP >= r.questions.length;
     await db
       .update(roomPlayers)
-      .set({ progress: mine.progress + 1, score: mine.score + pts, finished })
+      .set({ progress: nextP, score: mine.score + pts, finished })
       .where(and(eq(roomPlayers.roomCode, r.code), eq(roomPlayers.userId, me.id), eq(roomPlayers.progress, mine.progress)));
     return json({ correct, answer: q.answer, points: pts, state: await view(r.code, me.id, tz) });
   }

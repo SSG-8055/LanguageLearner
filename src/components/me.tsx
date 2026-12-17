@@ -34,6 +34,7 @@ export type Me = {
     perfectLessons: number;
     title: string;
     ownedItems: string[];
+    banner?: string;
     onboarded: boolean;
     createdAt: string;
   };

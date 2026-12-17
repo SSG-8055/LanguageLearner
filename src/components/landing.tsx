@@ -217,10 +217,10 @@ export function Landing({ loggedIn, firstName, authMode }: { loggedIn: boolean; 
           </Feature>
           <Feature icon={<Map />} color="iris" title="Roadmap: zero to Pro" text={`7 stages from A1 Foundations to Legend. ${TOTAL_LESSONS} step-by-step lessons per language with checkpoints.`} />
           <Feature icon={<Flame />} color="coral" title="Streaks & rewards" text="Daily streaks, freezes, quests and milestone chests at 3, 7, 30, 100 and 365 days." />
-          <Feature icon={<Swords />} color="pink" title="Duels & rooms" text="1v1 real-time duels, multiplayer rooms with a code, and an arena rating." />
+          <Feature icon={<Swords />} color="pink" title="Duels & rooms" text="8 duel types (Blitz, Ear Battle, Sudden Death, Mayhem…), multiplayer rooms with a code, and an arena rating." />
           <Feature icon={<Trophy />} color="amber" title="Leaderboards everywhere" text="Global, country, state, city, college, language and friends. Weekly and all-time." />
           <Feature icon={<MessageCircle />} color="cyan" title="Ask-me-anything chatbot" text="Grammar, culture, homework or travel. Ask anything, any language." />
-          <Feature className="md:col-span-2" icon={<Crown />} color="amber" title="Badges, levels & a profile to flex" text="30 badges, 8 leagues, levels, titles, avatar rings and every language you've learnt on your public profile.">
+          <Feature className="md:col-span-2" icon={<Crown />} color="amber" title="Badges, levels & a profile to flex" text="57 badges, 18 profile banners, 8 leagues, levels, titles, avatar rings and every language you've learnt on your public profile.">
             <div className="mt-4 flex flex-wrap gap-2">
               {BADGES.slice(0, 14).map((b) => (
                 <span key={b.id} title={b.name} className="flex h-11 w-11 items-center justify-center rounded-2xl border border-line bg-card-2 text-xl transition hover:-translate-y-1 hover:rotate-6">
@@ -288,7 +288,7 @@ export function Landing({ loggedIn, firstName, authMode }: { loggedIn: boolean; 
             <p className="mt-5 text-lg text-muted">Challenge a friend by username, get matched with a random learner, or warm up against Lingo Bot. Host rooms of up to 12 players with a join code. Every win moves your arena rating and shows on your profile.</p>
             <div className="mt-8 grid grid-cols-2 gap-3">
               {[
-                ["⚔️", "1v1 Duels", "10 rapid questions, speed bonus"],
+                ["⚔️", "8 duel types", "Blitz, Ear Battle, Sudden Death, Mayhem…"],
                 ["🏟️", "Rooms", "Up to 12 players, live chat"],
                 ["🛡️", "Arena rating", "Bronze to Grandmaster"],
                 ["🌍", "Regional boards", "City, state, college"],

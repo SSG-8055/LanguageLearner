@@ -252,7 +252,7 @@ export default function LessonPage({ params }: { params: Promise<{ lang: string;
                 <div>
                   <div className="font-display text-xl font-black text-coral">Not quite</div>
                   <div className="text-sm">
-                    Correct answer: <b>{answerText}</b>
+                    Correct answer: <b><Dual text={answerText} /></b>
                   </div>
                   <button onClick={() => setTutor(true)} className="mt-1 flex items-center gap-1 text-xs font-bold text-iris hover:underline">
                     <MessageCircle size={12} /> Ask the tutor why
@@ -329,6 +329,17 @@ function SpeakBtn({ text, speech, big }: { text: string; speech: string; big?: b
   );
 }
 
+/** Shows "mother tongue\nEnglish" as two lines: the mother tongue first, English underneath. */
+function Dual({ text, className }: { text: string; className?: string }) {
+  const [main, ...rest] = String(text ?? "").split("\n");
+  return (
+    <span className={cn("inline-flex flex-col", className)}>
+      <span>{main}</span>
+      {rest.length > 0 && <span className="mt-0.5 text-[0.72em] font-medium opacity-70">🇬🇧 {rest.join(" ")}</span>}
+    </span>
+  );
+}
+
 function Options({ options, answer, status, pick, picked, rtl, speech }: { options: string[]; answer: number; status: string; pick: (i: number) => void; picked: number | null; rtl?: boolean; speech?: string }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -354,7 +365,7 @@ function Options({ options, answer, status, pick, picked, rtl, speech }: { optio
             dir={rtl ? "auto" : undefined}
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line font-mono text-xs text-muted">{i + 1}</span>
-            {o}
+            <Dual text={o} />
           </motion.button>
         );
       })}
@@ -434,7 +445,7 @@ function ExerciseView({
             {ex.text}
           </div>
           {ex.roman && <div className="mt-2 font-mono text-lg text-muted">{ex.roman}</div>}
-          <div className="mt-4 text-xl text-muted">= {ex.meaning}</div>
+          <div className="mt-4 text-xl text-muted">= <Dual text={ex.meaning} /></div>
           <div className="mt-8">
             <SpeakBtn text={ex.text} speech={speech} big />
           </div>
@@ -481,7 +492,7 @@ function ExerciseView({
                 </span>
               ))}
             </div>
-            {ex.translation && <div className="mt-3 text-muted">{ex.translation}</div>}
+            {ex.translation && <div className="mt-3 text-muted"><Dual text={ex.translation} /></div>}
           </div>
           <Options options={ex.options} answer={ex.answer} status={status} pick={pick} picked={picked} rtl={rtl} />
         </div>
@@ -490,7 +501,7 @@ function ExerciseView({
       return (
         <div>
           <h2 className="font-display text-2xl font-black">Write this in the language you're learning</h2>
-          <div className="my-8 rounded-3xl border border-line bg-card p-6 text-2xl font-bold">“{ex.prompt}”</div>
+          <div className="my-8 rounded-3xl border border-line bg-card p-6 text-2xl font-bold"><Dual text={ex.prompt} /></div>
           <input
             autoFocus
             className="input py-4 text-xl"
@@ -519,7 +530,7 @@ function BuildView({ ex, built, setBuilt, status, rtl }: { ex: Extract<Exercise,
   return (
     <div>
       <h2 className="font-display text-2xl font-black">Build the sentence</h2>
-      <div className="my-6 rounded-3xl border border-line bg-card p-5 text-xl font-bold">“{ex.prompt}”</div>
+      <div className="my-6 rounded-3xl border border-line bg-card p-5 text-xl font-bold"><Dual text={ex.prompt} /></div>
       <div className="flex min-h-[70px] flex-wrap gap-2 border-b-2 border-t-2 border-line py-3" dir={rtl ? "rtl" : undefined}>
         {built.map((i, k) => (
           <motion.button layoutId={`tok-${i}`} key={i} disabled={status !== "answering"} onClick={() => setBuilt(built.filter((_, j) => j !== k))} className="rounded-xl border-2 border-line bg-card-2 px-4 py-2 text-lg font-semibold shadow-[0_3px_0_var(--line-strong)]">
@@ -567,7 +578,7 @@ function MatchView({ ex, speech, grade, rtl }: { ex: Extract<Exercise, { kind: "
       sfx.correct();
       const m = [...matched, selL];
       setMatched(m);
-      if (m.length === ex.pairs.length) setTimeout(() => grade(mistakes === 0, ex.pairs.map((p) => `${p.a} = ${p.b}`).join(" · ")), 250);
+      if (m.length === ex.pairs.length) setTimeout(() => grade(mistakes === 0, ex.pairs.map((p) => `${p.a} = ${p.b.replace("\n", " / ")}`).join(" · ")), 250);
     } else {
       sfx.wrong();
       setMistakes((x) => x + 1);
@@ -607,7 +618,7 @@ function MatchView({ ex, speech, grade, rtl }: { ex: Extract<Exercise, { kind: "
         <div className="space-y-3">
           {right.map((x) => (
             <button key={x.i} disabled={matched.includes(x.i)} onClick={() => setSelR(x.i)} className={cls("r", x.i)}>
-              {x.t}
+              <Dual text={x.t} />
             </button>
           ))}
         </div>
@@ -655,7 +666,7 @@ function SpeakView({ ex, speech, grade, status, rtl }: { ex: Extract<Exercise, {
             {ex.text}
           </div>
           {ex.roman && <div className="font-mono text-muted">{ex.roman}</div>}
-          <div className="text-muted">{ex.meaning}</div>
+          <div className="text-muted"><Dual text={ex.meaning} /></div>
         </div>
       </div>
       <button onClick={go} disabled={status !== "answering"} className={cn("relative mt-10 flex h-28 w-28 items-center justify-center rounded-full text-white transition", listening ? "bg-coral" : "bg-iris shadow-[0_6px_0_#3b2a9e]")} style={{ transform: `scale(${1 + Math.min(0.25, level * 0.4)})` }}>

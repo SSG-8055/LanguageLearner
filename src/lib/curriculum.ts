@@ -1,4 +1,5 @@
 import { CONCEPTS, getPhrases, meaningIn, type Topic } from "./phrases";
+import type { ArenaQuestion } from "./db/schema";
 
 export type Exercise =
   | { kind: "intro"; text: string; roman?: string; meaning: string; emoji?: string; note?: string }
@@ -288,7 +289,14 @@ export function buildBankLesson(lang: string, native: string, lessonId: string):
     focus = Array.from({ length: 6 }, (_, i) => phrases[(start + i * 7) % phrases.length]);
   }
   const reviewPool = phrases.filter((p) => !focus.includes(p));
-  const meaning = (idx: number) => meaningIn(native, idx, lang);
+  // Meanings are always shown in the mother tongue AND in English (two lines), so everyone can follow.
+  const showEn = native !== "en" && lang !== "en" && native !== lang;
+  const meaning = (idx: number) => {
+    const m = meaningIn(native, idx, lang);
+    const en = CONCEPTS[idx].en;
+    return showEn && m !== en ? `${m}\n${en}` : m;
+  };
+  const inline = (idx: number) => meaning(idx).replace("\n", " · ");
   const allMeanings = phrases.map((p) => meaning(p.idx));
   const allTexts = phrases.map((p) => p.text);
   const ex: Exercise[] = [];
@@ -305,7 +313,7 @@ export function buildBankLesson(lang: string, native: string, lessonId: string):
     ex.push({ kind: "listen", audio: last.text, roman: last.roman, ...options(last.text, allTexts, rnd) });
   } else if (lesson.kind === "practice") {
     for (const p of f.slice(0, 3)) {
-      ex.push({ kind: "mcq", prompt: `How do you say "${meaning(p.idx)}"?`, question: p.emoji, ...options(p.text, allTexts, rnd) });
+      ex.push({ kind: "mcq", prompt: `How do you say "${inline(p.idx)}"?`, question: p.emoji, ...options(p.text, allTexts, rnd) });
     }
     for (const p of f.slice(0, 2)) ex.push({ kind: "listen", audio: p.text, roman: p.roman, ...options(p.text, allTexts, rnd) });
     const multi = f.find((p) => tokenize(p.text, lang).tokens.length >= 2) ?? phrases.find((p) => tokenize(p.text, lang).tokens.length >= 3)!;
@@ -345,18 +353,89 @@ export function buildBankLesson(lang: string, native: string, lessonId: string):
 }
 
 /** Quick quiz questions for duels and rooms. */
-export function buildArenaQuestions(lang: string, seed: string, count = 10) {
+export type ArenaKind = "meaning" | "say" | "listen" | "emoji" | "spell" | "script";
+
+/** Misspells a word in a believable way (swap, drop or double a letter) for the spelling duel. */
+function misspell(text: string, rnd: () => number) {
+  const chars = Array.from(text);
+  const letters = chars.map((c, i) => (/\p{L}/u.test(c) ? i : -1)).filter((i) => i >= 0);
+  if (letters.length < 3) return text + (rnd() < 0.5 ? chars[chars.length - 1] : "");
+  const i = letters[1 + Math.floor(rnd() * (letters.length - 2))];
+  const r = rnd();
+  const out = [...chars];
+  if (r < 0.4 && i + 1 < out.length) [out[i], out[i + 1]] = [out[i + 1], out[i]];
+  else if (r < 0.7) out.splice(i, 1);
+  else out.splice(i, 0, out[i]);
+  return out.join("");
+}
+
+function arenaQuestion(kind: ArenaKind, p: ReturnType<typeof getPhrases>[number], phrases: ReturnType<typeof getPhrases>, rnd: () => number): ArenaQuestion {
+  const en = CONCEPTS[p.idx].en;
+  switch (kind) {
+    case "say": {
+      const o = options(p.text, phrases.map((x) => x.text), rnd);
+      return { prompt: `How do you say "${en}"?`, visual: p.emoji, ...o };
+    }
+    case "listen": {
+      const o = options(en, CONCEPTS.map((c) => c.en), rnd);
+      return { prompt: "🎧 What did you hear?", audio: p.text, ...o };
+    }
+    case "emoji": {
+      const o = options(p.text, phrases.map((x) => x.text), rnd);
+      return { prompt: "Which phrase matches the picture?", visual: p.emoji, ...o };
+    }
+    case "spell": {
+      const wrong = new Set<string>();
+      for (let k = 0; k < 12 && wrong.size < 3; k++) {
+        const w = misspell(p.text, rnd);
+        if (w !== p.text) wrong.add(w);
+      }
+      if (wrong.size < 3) return arenaQuestion("say", p, phrases, rnd);
+      const opts = shuffle([p.text, ...wrong], rnd);
+      return { prompt: `Which spelling of "${en}" is correct?`, options: opts, answer: opts.indexOf(p.text) };
+    }
+    case "script": {
+      if (!p.roman) return arenaQuestion("spell", p, phrases, rnd);
+      const o = options(p.text, phrases.map((x) => x.text), rnd);
+      return { prompt: `Pick the script for "${p.roman}"`, hint: en, ...o };
+    }
+    default: {
+      const o = options(en, CONCEPTS.map((c) => c.en), rnd);
+      return { prompt: `What does "${p.text}" mean?`, hint: p.roman, ...o };
+    }
+  }
+}
+
+/** Question pattern per duel format. */
+export function buildArenaQuestions(lang: string, seed: string, count = 10, format = "classic"): ArenaQuestion[] {
   const rnd = seeded(seed);
   const phrases = getPhrases(lang);
-  const picks = shuffle(phrases, rnd).slice(0, count);
+  const pool: typeof phrases = [];
+  while (pool.length < count) pool.push(...shuffle(phrases, rnd));
+  const picks = pool.slice(0, count);
+  const all: ArenaKind[] = ["meaning", "say", "listen", "emoji", "spell", "script"];
   return picks.map((p, i) => {
-    const toTarget = i % 2 === 1;
-    if (toTarget) {
-      const o = options(p.text, phrases.map((x) => x.text), rnd);
-      return { prompt: `${p.emoji}  How do you say "${CONCEPTS[p.idx].en}"?`, options: o.options, answer: o.answer };
+    let kind: ArenaKind;
+    switch (format) {
+      case "listening":
+        kind = "listen";
+        break;
+      case "translate":
+        kind = "say";
+        break;
+      case "emoji":
+        kind = "emoji";
+        break;
+      case "spelling":
+        kind = p.roman ? "script" : "spell";
+        break;
+      case "mayhem":
+        kind = all[Math.floor(rnd() * all.length)];
+        break;
+      default:
+        kind = i % 2 === 1 ? "say" : "meaning";
     }
-    const o = options(CONCEPTS[p.idx].en, CONCEPTS.map((c) => c.en), rnd);
-    return { prompt: `What does "${p.text}" mean?`, options: o.options, answer: o.answer, hint: p.roman };
+    return arenaQuestion(kind, p, phrases, rnd);
   });
 }
 

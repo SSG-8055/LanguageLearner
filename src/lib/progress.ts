@@ -1,7 +1,7 @@
-import { and, eq, sql, count } from "drizzle-orm";
+import { and, eq, or, sql, count } from "drizzle-orm";
 import { db } from "./db";
-import { users, userLanguages, xpEvents, dailyStats, userBadges, ratings, follows, type User } from "./db/schema";
-import { BADGES, type BadgeCtx } from "./gamification";
+import { users, userLanguages, xpEvents, dailyStats, userBadges, ratings, follows, duels, type User } from "./db/schema";
+import { BADGES, levelFromXp, type BadgeCtx } from "./gamification";
 import { todayStr } from "./api";
 
 type StatKey = "xp" | "lessons" | "perfect" | "voiceTurns" | "chatTurns" | "duelsWon" | "arenaGames";
@@ -98,6 +98,15 @@ export async function checkBadges(userId: string, hour?: number): Promise<string
   const [rated] = await db.select({ c: count() }).from(ratings).where(eq(ratings.userId, userId));
   const [fol] = await db.select({ c: count() }).from(follows).where(eq(follows.followerId, userId));
   const have = new Set(owned.map((o) => o.id));
+  const fw = await db
+    .select({ format: duels.format, n: sql<number>`count(*)::int` })
+    .from(duels)
+    .where(and(eq(duels.status, "finished"), eq(duels.winner, userId)))
+    .groupBy(duels.format);
+  const [fp] = await db
+    .select({ n: sql<number>`count(distinct ${duels.format})::int` })
+    .from(duels)
+    .where(and(eq(duels.status, "finished"), or(eq(duels.playerA, userId), eq(duels.playerB, userId))));
   const ctx: BadgeCtx = {
     xp: u.xp,
     streak: u.streak,
@@ -114,6 +123,11 @@ export async function checkBadges(userId: string, hour?: number): Promise<string
     rated: (rated?.c ?? 0) > 0,
     following: fol?.c ?? 0,
     hour: hour ?? 12,
+    level: levelFromXp(u.xp).level,
+    gems: u.gems,
+    banners: u.ownedItems.filter((i) => i.startsWith("banner:")).length + 2,
+    formatWins: Object.fromEntries(fw.map((r) => [r.format, r.n])),
+    formatsPlayed: fp?.n ?? 0,
   };
   const fresh = BADGES.filter((b) => !have.has(b.id) && b.test(ctx)).map((b) => b.id);
   if (fresh.length) await db.insert(userBadges).values(fresh.map((badgeId) => ({ userId, badgeId }))).onConflictDoNothing();

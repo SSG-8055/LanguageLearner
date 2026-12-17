@@ -9,7 +9,7 @@ import { useMe } from "@/components/me";
 import { useToast } from "@/components/toast";
 import { api, cn } from "@/lib/client";
 import { getLanguage } from "@/lib/languages";
-import { BADGES, BADGE_MAP, arenaRank, leagueFor, levelFromXp } from "@/lib/gamification";
+import { BADGES, BADGE_MAP, BANNER_MAP, arenaRank, leagueFor, levelFromXp } from "@/lib/gamification";
 import { TOTAL_LESSONS, proficiency } from "@/lib/curriculum";
 
 type Profile = {
@@ -36,6 +36,7 @@ type Profile = {
     voiceTurns: number;
     perfectLessons: number;
     title: string;
+    banner?: string;
     ownedItems: string[];
     createdAt: string;
   };
@@ -84,8 +85,10 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     <div className="space-y-6">
       {/* passport header */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-[2rem] border border-line">
-        <div className="h-36 sm:h-44" style={{ background: "linear-gradient(120deg,#c6ff3d 0%,#5ce1e6 35%,#8b6dff 70%,#ff4fd8 100%)" }}>
-          <div className="h-full w-full opacity-30 [background-image:radial-gradient(rgba(0,0,0,.4)_1px,transparent_1px)] [background-size:14px_14px]" />
+        <div className="relative h-36 overflow-hidden sm:h-44" style={{ background: (BANNER_MAP[u.banner ?? "aurora"] ?? BANNER_MAP.aurora).bg }}>
+          <div className="h-full w-full opacity-25 [background-image:radial-gradient(rgba(0,0,0,.4)_1px,transparent_1px)] [background-size:14px_14px]" />
+          <motion.div initial={{ x: "-120%" }} animate={{ x: "220%" }} transition={{ duration: 2.4, delay: 0.4, ease: "easeInOut" }} className="pointer-events-none absolute inset-y-0 w-1/3 skew-x-[-20deg] bg-white/25 blur-md" />
+          <span className="absolute bottom-3 right-4 text-4xl drop-shadow-lg">{(BANNER_MAP[u.banner ?? "aurora"] ?? BANNER_MAP.aurora).emoji}</span>
         </div>
         <div className="bg-card px-6 pb-6">
           <div className="-mt-14 flex flex-wrap items-end gap-4">

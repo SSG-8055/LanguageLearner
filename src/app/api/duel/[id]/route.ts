@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { duels, users } from "@/lib/db/schema";
 import { requireUser, HttpError } from "@/lib/auth";
 import { handler, json } from "@/lib/api";
-import { botState, finishDuel, pointsFor, publicQuestions, QUESTION_MS } from "@/lib/arena";
+import { botState, finishDuel, formatOf, pointsFor, publicQuestions } from "@/lib/arena";
 import { tzFrom } from "@/lib/progress";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -19,9 +19,9 @@ async function view(id: string, meId: string, tz: number) {
   let d = await load(id);
   const total = d.questions.length;
   if (d.status === "active" && d.startedAt) {
-    const bot = d.isBot ? botState(d.id, d.startedAt, total, 1000) : null;
+    const bot = d.isBot ? botState(d.id, d.startedAt, total, 1000, false, d.format) : null;
     const pb = bot ? bot.progress : d.progressB;
-    const timeout = Date.now() - d.startedAt.getTime() > total * QUESTION_MS + 45_000;
+    const timeout = Date.now() - d.startedAt.getTime() > total * formatOf(d.format).ms + 45_000;
     const aDone = d.progressA >= total;
     const bDone = pb >= total;
     if ((aDone && (bDone || d.isBot)) || (aDone && bDone) || timeout) {
@@ -36,7 +36,7 @@ async function view(id: string, meId: string, tz: number) {
     .where(inArray(users.id, ids));
   const pm = Object.fromEntries(people.map((p) => [p.id, p]));
   const botPlayer = { id: "bot", username: "lingobot", name: "Lingo Bot", avatar: "🤖", avatarColor: "cyan", arenaRating: 1000, country: "Cyberspace" };
-  const bot = d.isBot && d.startedAt ? (d.status === "finished" ? { progress: total, score: d.scoreB } : botState(d.id, d.startedAt, total, 1000)) : null;
+  const bot = d.isBot && d.startedAt ? (d.status === "finished" ? { progress: total, score: d.scoreB } : botState(d.id, d.startedAt, total, 1000, false, d.format)) : null;
   const iAmA = d.playerA === meId;
   const iAmB = d.playerB === meId;
   if (!iAmA && !iAmB && !(d.status === "waiting" && !d.inviteUsername)) {
@@ -53,7 +53,8 @@ async function view(id: string, meId: string, tz: number) {
     winner: d.winner,
     ratingDelta: iAmA ? d.ratingDelta : -d.ratingDelta,
     startedAt: d.startedAt,
-    questionMs: QUESTION_MS,
+    questionMs: formatOf(d.format).ms,
+    format: formatOf(d.format),
     questions: d.status === "waiting" ? [] : publicQuestions(d.questions),
     answers: d.status === "finished" ? d.questions.map((q) => q.answer) : undefined,
     me: iAmB ? B : A,
@@ -109,11 +110,14 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const q = d.questions[body.q];
   if (!q) throw new HttpError(400, "No such question");
   const correct = body.choice === q.answer;
-  const pts = pointsFor(correct, body.ms);
+  const fmt = formatOf(d.format);
+  const pts = pointsFor(correct, body.ms, fmt.id);
+  // Sudden death: a wrong answer ends your run right away.
+  const nextP = fmt.suddenDeath && !correct ? d.questions.length : progress + 1;
   if (isA) {
-    await db.update(duels).set({ progressA: progress + 1, scoreA: d.scoreA + pts, timeA: d.timeA + Math.round(body.ms) }).where(and(eq(duels.id, id), eq(duels.progressA, progress)));
+    await db.update(duels).set({ progressA: nextP, scoreA: d.scoreA + pts, timeA: d.timeA + Math.round(body.ms) }).where(and(eq(duels.id, id), eq(duels.progressA, progress)));
   } else {
-    await db.update(duels).set({ progressB: progress + 1, scoreB: d.scoreB + pts, timeB: d.timeB + Math.round(body.ms) }).where(and(eq(duels.id, id), eq(duels.progressB, progress)));
+    await db.update(duels).set({ progressB: nextP, scoreB: d.scoreB + pts, timeB: d.timeB + Math.round(body.ms) }).where(and(eq(duels.id, id), eq(duels.progressB, progress)));
   }
-  return json({ correct, answer: q.answer, points: pts, state: await view(id, me.id, tz) });
+  return json({ correct, answer: q.answer, points: pts, eliminated: nextP >= d.questions.length && nextP !== progress + 1, state: await view(id, me.id, tz) });
 });

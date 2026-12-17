@@ -10,16 +10,18 @@ import { useToast } from "@/components/toast";
 import { api, cn } from "@/lib/client";
 import { LANGUAGES, getLanguage } from "@/lib/languages";
 import { arenaRank } from "@/lib/gamification";
+import { DUEL_FORMATS } from "@/lib/arena-formats";
 
-type Invite = { id: string; lang: string; from: string; fromName: string; avatar: string };
-type Recent = { id: string; lang: string; isBot: boolean; won: boolean; draw: boolean; my: number; their: number; delta: number };
-type RoomItem = { code: string; name: string; lang: string; host: string; hostAvatar: string; players: number };
+type Invite = { id: string; lang: string; format?: string; from: string; fromName: string; avatar: string };
+type Recent = { id: string; lang: string; format?: string; isBot: boolean; won: boolean; draw: boolean; my: number; their: number; delta: number };
+type RoomItem = { code: string; name: string; lang: string; format?: string; host: string; hostAvatar: string; players: number };
 
 export default function ArenaPage() {
   const { me } = useMe();
   const router = useRouter();
   const toast = useToast();
   const [lang, setLang] = useState("");
+  const [format, setFormat] = useState("classic");
   const [friend, setFriend] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [roomName, setRoomName] = useState("");
@@ -52,7 +54,7 @@ export default function ArenaPage() {
   async function duel(mode: "random" | "friend" | "bot") {
     setBusy(mode);
     try {
-      const r = await api<{ id: string }>("/api/duel", { method: "POST", json: { lang, mode, username: friend } });
+      const r = await api<{ id: string }>("/api/duel", { method: "POST", json: { lang, mode, username: friend, format } });
       router.push(`/arena/duel/${r.id}${mode === "random" ? "?random=1" : ""}`);
     } catch (e) {
       toast((e as Error).message, "error");
@@ -62,7 +64,7 @@ export default function ArenaPage() {
   async function createRoom() {
     setBusy("room");
     try {
-      const r = await api<{ code: string }>("/api/rooms", { method: "POST", json: { lang, name: roomName, isPublic } });
+      const r = await api<{ code: string }>("/api/rooms", { method: "POST", json: { lang, name: roomName, isPublic, format } });
       router.push(`/arena/room/${r.code}`);
     } catch (e) {
       toast((e as Error).message, "error");
@@ -101,7 +103,7 @@ export default function ArenaPage() {
               <div key={i.id} className="flex items-center gap-3 rounded-2xl bg-card-2 p-3">
                 <span className="text-2xl">{i.avatar}</span>
                 <div className="flex-1 text-sm">
-                  <b>{i.fromName}</b> (@{i.from}) challenged you in {getLanguage(i.lang)?.flag} {getLanguage(i.lang)?.name}
+                  <b>{i.fromName}</b> (@{i.from}) challenged you to {DUEL_FORMATS.find((f) => f.id === i.format)?.emoji} {DUEL_FORMATS.find((f) => f.id === i.format)?.name ?? "Classic"} in {getLanguage(i.lang)?.flag} {getLanguage(i.lang)?.name}
                 </div>
                 <button
                   className="btn btn-primary py-2 text-sm"
@@ -132,6 +134,40 @@ export default function ArenaPage() {
           ))}
         </select>
       </div>
+
+      <section>
+        <div className="mb-3 flex items-end justify-between">
+          <div>
+            <h2 className="font-display text-xl font-black">Pick your battle</h2>
+            <p className="text-sm text-muted">{DUEL_FORMATS.length} duel types. Harder modes pay more XP.</p>
+          </div>
+        </div>
+        <div className="no-scrollbar -mx-1 grid auto-cols-[minmax(200px,1fr)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 lg:grid-flow-row lg:grid-cols-4">
+          {DUEL_FORMATS.map((f) => (
+            <motion.button
+              key={f.id}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setFormat(f.id)}
+              className={cn(
+                "relative overflow-hidden rounded-3xl border-2 p-4 text-left transition",
+                format === f.id ? "border-lime bg-lime/10 shadow-[0_6px_0_var(--lime)]" : "border-line bg-card hover:bg-card-2",
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-3xl">{f.emoji}</span>
+                <span className="rounded-full bg-card-2 px-2 py-0.5 font-mono text-[10px] font-bold text-muted">
+                  {f.count}Q · {f.ms / 1000}s
+                </span>
+              </div>
+              <div className="mt-2 font-display font-black">{f.name}</div>
+              <p className="mt-1 text-xs leading-snug text-muted">{f.desc}</p>
+              <div className="mt-2 text-xs font-bold text-lime">Win: +{f.xpWin} XP{f.mult > 1 ? ` · ${f.mult}x points` : ""}</div>
+              {format === f.id && <span className="absolute right-3 top-3 h-2.5 w-2.5 animate-pulse rounded-full bg-lime" />}
+            </motion.button>
+          ))}
+        </div>
+      </section>
 
       <section className="grid gap-4 md:grid-cols-3">
         <ModeCard icon={<Shuffle />} color="lime" title="Quick match" text="Get matched with a random learner. If nobody shows up in 15s, Lingo Bot steps in.">
@@ -172,7 +208,7 @@ export default function ArenaPage() {
               <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="h-4 w-4 accent-[var(--lime)]" /> Show in public lobby
             </label>
             <button onClick={createRoom} disabled={!!busy} className="btn btn-iris mt-3 w-full">
-              {busy === "room" ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />} Create room
+              {busy === "room" ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />} Create {DUEL_FORMATS.find((f) => f.id === format)?.name} room
             </button>
           </div>
         </div>
@@ -188,7 +224,7 @@ export default function ArenaPage() {
                 <div className="flex-1">
                   <div className="font-bold">{r.name}</div>
                   <div className="text-xs text-muted">
-                    {r.hostAvatar} @{r.host} · {r.players}/12 players
+                    {DUEL_FORMATS.find((f) => f.id === r.format)?.emoji} {DUEL_FORMATS.find((f) => f.id === r.format)?.name ?? "Classic"} · {r.hostAvatar} @{r.host} · {r.players}/12 players
                   </div>
                 </div>
                 <span className="font-mono text-xs font-bold text-lime">{r.code}</span>
@@ -206,7 +242,9 @@ export default function ArenaPage() {
               <Link key={d.id} href={`/arena/duel/${d.id}`} className="flex items-center gap-3 rounded-2xl bg-card-2 p-3">
                 <span className={cn("w-14 rounded-lg py-1 text-center text-xs font-black", d.draw ? "bg-line" : d.won ? "bg-lime text-lime-ink" : "bg-coral text-white")}>{d.draw ? "DRAW" : d.won ? "WIN" : "LOSS"}</span>
                 <span className="text-xl">{getLanguage(d.lang)?.flag}</span>
-                <span className="flex-1 text-sm">{d.isBot ? "vs Lingo Bot" : "vs learner"}</span>
+                <span className="flex-1 text-sm">
+                  {DUEL_FORMATS.find((f) => f.id === d.format)?.emoji ?? "⚔️"} {d.isBot ? "vs Lingo Bot" : "vs learner"}
+                </span>
                 <span className="font-mono text-sm">
                   {d.my} – {d.their}
                 </span>

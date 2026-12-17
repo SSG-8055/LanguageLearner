@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Gem, Check } from "lucide-react";
 import { useMe } from "@/components/me";
 import { useToast } from "@/components/toast";
-import { SHOP_ITEMS } from "@/lib/gamification";
+import { BANNERS, SHOP_ITEMS, unlockedBanners } from "@/lib/gamification";
 import { api, cn, confetti, sfx } from "@/lib/client";
 
 export default function ShopPage() {
@@ -25,6 +25,18 @@ export default function ShopPage() {
       toast((e as Error).message, "error");
     } finally {
       setBusy("");
+    }
+  }
+  const myBadges = me.badges.map((b) => b.badgeId);
+  const unlocked = unlockedBanners(me.user.ownedItems, myBadges);
+  async function equip(id: string) {
+    try {
+      await api("/api/me", { method: "PATCH", json: { banner: id } });
+      sfx.tap();
+      toast("Banner equipped!", "success", "🖼️");
+      await refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
     }
   }
   return (
@@ -61,6 +73,48 @@ export default function ShopPage() {
                   </>
                 )}
               </button>
+            </motion.div>
+          );
+        })}
+      </div>
+
+      <div className="mb-4 mt-12 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-black">Profile banners</h2>
+          <p className="text-sm text-muted">The big cover on your profile. Buy them with gems, or unlock legendary ones with badges.</p>
+        </div>
+        <span className="chip">
+          🖼️ {unlocked.length}/{BANNERS.length} unlocked
+        </span>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {BANNERS.map((b, i) => {
+          const has = unlocked.includes(b.id);
+          const equipped = (me.user.banner ?? "aurora") === b.id;
+          return (
+            <motion.div key={b.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} whileHover={{ y: -4 }} className={cn("card overflow-hidden", equipped && "ring-2 ring-lime")}>
+              <div className="relative h-28" style={{ background: b.bg }}>
+                <span className="absolute bottom-2 right-3 text-4xl drop-shadow-lg">{b.emoji}</span>
+                {!has && <div className="absolute inset-0 flex items-center justify-center bg-black/45 text-3xl">🔒</div>}
+                {equipped && <span className="absolute left-3 top-3 rounded-full bg-lime px-2 py-0.5 text-xs font-black text-lime-ink">EQUIPPED</span>}
+              </div>
+              <div className="flex items-center gap-3 p-4">
+                <div className="flex-1">
+                  <div className="font-display font-black">{b.name}</div>
+                  <div className="text-xs text-muted">{b.badge ? `🏅 ${b.hint}` : b.price ? "Shop exclusive" : "Free for everyone"}</div>
+                </div>
+                {has ? (
+                  <button disabled={equipped} onClick={() => equip(b.id)} className={cn("btn px-4 py-2 text-sm", equipped ? "btn-ghost" : "btn-iris")}>
+                    {equipped ? <Check size={14} /> : "Equip"}
+                  </button>
+                ) : b.price ? (
+                  <button disabled={busy === `banner:${b.id}` || me.user.gems < b.price} onClick={() => buy(`banner:${b.id}`, b.name)} className="btn btn-primary px-4 py-2 text-sm">
+                    <Gem size={14} /> {b.price}
+                  </button>
+                ) : (
+                  <span className="text-xs font-bold text-muted">Locked</span>
+                )}
+              </div>
             </motion.div>
           );
         })}

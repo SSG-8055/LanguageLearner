@@ -21,6 +21,7 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     avatar: text("avatar").notNull().default("🦊"),
     avatarColor: text("avatar_color").notNull().default("violet"),
+    banner: text("banner").notNull().default("aurora"),
     bio: text("bio").notNull().default(""),
     country: text("country").notNull().default(""),
     region: text("region").notNull().default(""),
@@ -140,6 +141,10 @@ export type ArenaQuestion = {
   options: string[];
   answer: number;
   hint?: string;
+  /** text the browser should read aloud (listening questions) */
+  audio?: string;
+  /** big visual shown above the prompt, e.g. an emoji */
+  visual?: string;
 };
 
 export const duels = pgTable("duels", {
@@ -148,6 +153,7 @@ export const duels = pgTable("duels", {
   playerA: text("player_a").notNull(),
   playerB: text("player_b"),
   isBot: boolean("is_bot").notNull().default(false),
+  format: text("format").notNull().default("classic"),
   inviteUsername: text("invite_username"),
   questions: jsonb("questions").$type<ArenaQuestion[]>().notNull(),
   scoreA: integer("score_a").notNull().default(0),
@@ -169,6 +175,7 @@ export const rooms = pgTable("rooms", {
   hostId: text("host_id").notNull(),
   lang: text("lang").notNull(),
   questions: jsonb("questions").$type<ArenaQuestion[]>().notNull(),
+  format: text("format").notNull().default("classic"),
   status: text("status").notNull().default("lobby"), // lobby | active | finished
   isPublic: boolean("is_public").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -6,7 +6,7 @@ import { requireUser, selfUser, HttpError } from "@/lib/auth";
 import { handler, json, todayStr } from "@/lib/api";
 import { getDaily, liveStreak, tzFrom } from "@/lib/progress";
 import { getLanguage } from "@/lib/languages";
-import { BASE_AVATARS, MYTHIC_AVATARS, AVATAR_COLORS, TITLES_FREE, SHOP_ITEMS } from "@/lib/gamification";
+import { BASE_AVATARS, MYTHIC_AVATARS, AVATAR_COLORS, TITLES_FREE, SHOP_ITEMS, unlockedBanners } from "@/lib/gamification";
 
 export const GET = handler(async (req: Request) => {
   const u = await requireUser();
@@ -38,6 +38,7 @@ const Patch = z.object({
   nativeLanguage: z.string().max(5).optional(),
   dailyGoal: z.number().int().min(10).max(500).optional(),
   title: z.string().max(40).optional(),
+  banner: z.string().max(30).optional(),
   activeLanguage: z.string().max(5).optional(),
   onboarded: z.boolean().optional(),
 });
@@ -52,6 +53,10 @@ export const PATCH = handler(async (req: Request) => {
   if (body.title) {
     const owned = SHOP_ITEMS.filter((i) => i.id.startsWith("title-") && u.ownedItems.includes(i.id)).map((i) => i.name.replace("Title: ", ""));
     if (![...TITLES_FREE, ...owned].includes(body.title)) throw new HttpError(400, "That title is locked.");
+  }
+  if (body.banner) {
+    const mine = await db.select({ id: userBadges.badgeId }).from(userBadges).where(eq(userBadges.userId, u.id));
+    if (!unlockedBanners(u.ownedItems, mine.map((m) => m.id)).includes(body.banner)) throw new HttpError(400, "That banner is locked.");
   }
   if (body.activeLanguage) {
     if (!getLanguage(body.activeLanguage)) throw new HttpError(400, "Unknown language");

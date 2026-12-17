@@ -42,7 +42,7 @@ A 3D sphere of greetings spins up the moment you arrive, flashes "hello" in doze
   <img src="docs/intro.gif" alt="Babelfire entrance animation" width="88%" />
 </div>
 
-<img src="docs/stats.svg" width="100%" alt="52 languages, 224 lessons per language, 11,648 lessons in total, 30 badges, 7 leaderboard scopes" />
+<img src="docs/stats.svg" width="100%" alt="52 languages, 224 lessons per language, 11,648 lessons in total, 57 badges, 7 leaderboard scopes" />
 
 <img src="docs/divider.svg" width="100%" alt="" />
 
@@ -67,7 +67,7 @@ A 3D sphere of greetings spins up the moment you arrive, flashes "hello" in doze
 - **8 units × 4 lessons** per stage = **224 lessons per language**.
 - Each unit: Learn → Practice → Speak → **Boss checkpoint**.
 - Already know some? **Jump straight to your level** during onboarding.
-- Meanings are always shown in **your mother tongue**.
+- Meanings are always shown in **your mother tongue and in English**, side by side.
 
 </td>
 </tr>
@@ -100,8 +100,9 @@ A full chatbot for grammar, homework, slang, culture or travel tips, in any lang
 <td valign="top">
 
 ### ⚔️ Compete
+- **8 duel types**: ⚔️ Classic · ⚡ Blitz · 🎧 Ear Battle · 🔁 Translator · 😜 Emoji Rush · 🐝 Spelling Bee · 💀 Sudden Death · 🎲 Mayhem
 - **1v1 duels**: random opponent, challenge a friend, or fight a bot 🤖
-- **Rooms**: multiplayer quiz rooms with a **join code** and **live chat**
+- **Rooms**: multiplayer quiz rooms in any duel type, with a **join code** and **live chat**
 - **Arena rating (ELO)** with ranks
 - **Leaderboards** by 🌍 world, 🏳️ country, 🗺️ state/region, 🏙️ city, 🎓 **college**, 🗣️ language and 👯 friends, weekly or all-time, by XP, arena rating or streak
 
@@ -111,7 +112,7 @@ A full chatbot for grammar, homework, slang, culture or travel tips, in any lang
 <td valign="top">
 
 ### 🪪 Profiles
-Avatar, title, level, league, badges, every language learnt with progress, duel and room stats, followers and following, plus a one-tap **Challenge** button.
+Animated profile banner, avatar, title, level, league, badges, every language learnt with progress, duel and room stats, followers and following, plus a one-tap **Challenge** button.
 
 </td>
 <td valign="top">
@@ -229,11 +230,15 @@ A1 is powered by a handcrafted phrase bank in all 52 languages (with romanizatio
 
 </details>
 
-## 🏅 30 badges to hunt
+## 🏅 57 badges to hunt
 
 <p>
-<kbd>👣 First Steps</kbd> <kbd>📚 Bookworm</kbd> <kbd>🎓 Scholar</kbd> <kbd>🧑‍🏫 Professor</kbd> <kbd>🕯️ Kindling</kbd> <kbd>🔥 Week Warrior</kbd> <kbd>🌋 Inferno</kbd> <kbd>☄️ Eternal Flame</kbd> <kbd>⭐ Rising Star</kbd> <kbd>🌟 Supernova</kbd> <kbd>🌌 Galaxy Brain</kbd> <kbd>🗣️ Bilingual</kbd> <kbd>🌐 Polyglot</kbd> <kbd>🪐 Hyperpolyglot</kbd> <kbd>🌱 A1 Certified</kbd> <kbd>✈️ B1 Certified</kbd> <kbd>👑 Legend Certified</kbd> <kbd>🎯 Sharpshooter</kbd> <kbd>💎 Perfectionist</kbd> <kbd>⚔️ First Blood</kbd> <kbd>🤺 Duelist</kbd> <kbd>🏟️ Gladiator</kbd> <kbd>🏆 Room Champion</kbd> <kbd>🛡️ Arena Elite</kbd> <kbd>🎙️ Chatterbox</kbd> <kbd>👅 Silver Tongue</kbd> <kbd>🦉 Night Owl</kbd> <kbd>🐦 Early Bird</kbd> <kbd>📝 Critic</kbd> <kbd>🦋 Social Butterfly</kbd>
+<kbd>👣 First Steps</kbd> <kbd>📚 Bookworm</kbd> <kbd>🎓 Scholar</kbd> <kbd>🧑‍🏫 Professor</kbd> <kbd>🕯️ Kindling</kbd> <kbd>🔥 Week Warrior</kbd> <kbd>🌋 Inferno</kbd> <kbd>☄️ Eternal Flame</kbd> <kbd>⭐ Rising Star</kbd> <kbd>🌟 Supernova</kbd> <kbd>🌌 Galaxy Brain</kbd> <kbd>🗣️ Bilingual</kbd> <kbd>🌐 Polyglot</kbd> <kbd>🪐 Hyperpolyglot</kbd> <kbd>🌱 A1 Certified</kbd> <kbd>✈️ B1 Certified</kbd> <kbd>👑 Legend Certified</kbd> <kbd>🎯 Sharpshooter</kbd> <kbd>💎 Perfectionist</kbd> <kbd>⚔️ First Blood</kbd> <kbd>🤺 Duelist</kbd> <kbd>🏟️ Gladiator</kbd> <kbd>🏆 Room Champion</kbd> <kbd>🛡️ Arena Elite</kbd> <kbd>🎙️ Chatterbox</kbd> <kbd>👅 Silver Tongue</kbd> <kbd>🦉 Night Owl</kbd> <kbd>🐦 Early Bird</kbd> <kbd>📝 Critic</kbd> <kbd>🦋 Social Butterfly</kbd> <kbd>🧨 Fortnight Fire</kbd> <kbd>🌪️ Wildfire</kbd> <kbd>🐲 Year of Fire</kbd> <kbd>🤖 Lesson Machine</kbd> <kbd>🧠 C1 Certified</kbd> <kbd>🌠 Shooting Star</kbd> <kbd>♾️ Infinite</kbd> <kbd>🔟 Double Digits</kbd> <kbd>🎖️ Veteran</kbd> <kbd>🦄 Mythic</kbd> <kbd>🎤 Golden Voice</kbd> <kbd>🐉 Arena Legend</kbd> <kbd>🎪 Room Royalty</kbd> <kbd>🥳 Party Boss</kbd> <kbd>🔮 Master Duelist</kbd> <kbd>🧙 Grandmaster</kbd> <kbd>⚡ Lightning Fast</kbd> <kbd>👂 Golden Ears</kbd> <kbd>📖 Living Dictionary</kbd> <kbd>😜 Emoji Whisperer</kbd> <kbd>🐝 Spelling Champion</kbd> <kbd>💀 Survivor</kbd> <kbd>🎲 Chaos Master</kbd> <kbd>🧭 Arena Explorer</kbd> <kbd>💰 Gem Hoarder</kbd> <kbd>🖼️ Collector</kbd> <kbd>📣 Influencer</kbd>
 </p>
+
+## 🖼️ 18 profile banners
+
+Aurora, Lime Wave, Sunset Boulevard, Deep Ocean, Sakura Bloom, Festival of Lights, Neon City, Jungle Trek, Arctic Glow, Retro Wave, Code Rain and Pride Rainbow from the shop, plus legendary ones you can only **earn**: 🌋 Lava Core, 🪐 Galaxy Brain, 🏆 Champion's Gold, 🐉 Dragon Fire, 🗼 Tower of Babel and 👑 Legend's Crown.
 
 <img src="docs/divider.svg" width="100%" alt="" />
 
@@ -281,7 +286,7 @@ npm run dev               # 🔥 http://localhost:3000
 | `DATABASE_URL` | PostgreSQL connection string (free on Neon) |
 | `AUTH_SECRET` | Long random string that signs sessions |
 | `AI_BASE_URL` | OpenAI-compatible endpoint (Groq or Gemini) |
-| `AI_API_KEY` | Your AI key |
+| `AI_API_KEY` | Your AI key. A Groq (`gsk_…`) or Gemini (`AIza…`) key is detected automatically, so this is the only AI setting you really need |
 | `AI_MODEL` | Chat model, e.g. `llama-3.3-70b-versatile` |
 | `AI_STT_MODEL` | Whisper model for the speech fallback |
 

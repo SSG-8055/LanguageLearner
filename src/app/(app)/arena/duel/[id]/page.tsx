@@ -22,7 +22,8 @@ type Duel = {
   ratingDelta: number;
   startedAt: string | null;
   questionMs: number;
-  questions: { prompt: string; options: string[]; hint?: string }[];
+  format: { id: string; name: string; emoji: string; desc: string; suddenDeath?: boolean; xpWin: number };
+  questions: { prompt: string; options: string[]; hint?: string; audio?: string; visual?: string }[];
   answers?: number[];
   me: P;
   opponent: P;
@@ -117,7 +118,10 @@ export default function DuelPage({ params }: { params: Promise<{ id: string }> }
         <PlayerBox p={d.me} total={total} label="You" />
         <div className="text-center">
           <div className="font-display text-3xl font-black text-coral">VS</div>
-          <div className="text-xs text-muted">
+          <div className="mt-1 rounded-full bg-card-2 px-3 py-1 text-xs font-bold">
+            {d.format?.emoji} {d.format?.name}
+          </div>
+          <div className="mt-1 text-xs text-muted">
             {lang?.flag} {lang?.name}
           </div>
         </div>
@@ -173,6 +177,8 @@ export default function DuelPage({ params }: { params: Promise<{ id: string }> }
                 questions={d.questions}
                 progress={d.me?.progress ?? 0}
                 questionMs={d.questionMs}
+                speech={lang?.speech}
+                suddenDeath={d.format?.suddenDeath}
                 onAnswer={async (q, choice, ms) => {
                   try {
                     const r = await api<{ correct: boolean; answer: number; points: number; state: Duel }>(`/api/duel/${id}`, { method: "POST", json: { action: "answer", q, choice, ms } });
@@ -188,7 +194,7 @@ export default function DuelPage({ params }: { params: Promise<{ id: string }> }
           ) : (
             <div className="flex h-[380px] flex-col items-center justify-center text-center">
               <Loader2 className="animate-spin text-lime" size={40} />
-              <div className="mt-4 font-display text-xl font-black">You're done! Waiting for your rival…</div>
+              <div className="mt-4 font-display text-xl font-black">{d.format?.suddenDeath ? "💀 Your run is over! Waiting for your rival…" : "You're done! Waiting for your rival…"}</div>
             </div>
           )}
         </div>
@@ -205,12 +211,12 @@ export default function DuelPage({ params }: { params: Promise<{ id: string }> }
             Rating {d.ratingDelta >= 0 ? "+" : ""}
             {d.ratingDelta}
           </div>
-          <p className="mt-3 text-sm text-muted">{d.winner === d.meId ? "+25 XP · +10 💎" : "+10 XP for showing up"}</p>
+          <p className="mt-3 text-sm text-muted">{d.winner === d.meId ? `+${d.format?.xpWin ?? 25} XP · +10 💎` : "+10 XP for showing up"}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               className="btn btn-primary"
               onClick={async () => {
-                const r = await api<{ id: string }>("/api/duel", { method: "POST", json: { lang: d.lang, mode: d.isBot ? "bot" : "random" } });
+                const r = await api<{ id: string }>("/api/duel", { method: "POST", json: { lang: d.lang, mode: d.isBot ? "bot" : "random", format: d.format?.id } });
                 router.push(`/arena/duel/${r.id}${d.isBot ? "" : "?random=1"}`);
               }}
             >

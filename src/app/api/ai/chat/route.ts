@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { users, userLanguages } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { handler, todayStr } from "@/lib/api";
-import { aiConfigured, offlineReply, streamChat, tutorSystemPrompt } from "@/lib/ai";
+import { AiError, aiConfigured, offlineReply, streamChat, tutorSystemPrompt } from "@/lib/ai";
 import { awardXp, bumpDaily, checkBadges, localHour, touchStreak, tzFrom } from "@/lib/progress";
 import { proficiency } from "@/lib/curriculum";
 import { and } from "drizzle-orm";
@@ -57,12 +57,13 @@ export const POST = handler(async (req: Request) => {
   });
   try {
     const stream = await streamChat([{ role: "system", content: system }, ...body.messages.slice(-16)], {
-      maxTokens: body.voice ? 220 : 900,
+      maxTokens: body.voice ? 500 : 1500,
       temperature: 0.75,
     });
     return new Response(stream, { headers });
   } catch (e) {
     console.error(e);
-    return new Response("Sorry, my brain hiccuped for a second. Could you say that again?", { headers });
+    const why = e instanceof AiError ? e.friendly : "The AI request failed.";
+    return new Response(`I couldn't reach my AI brain just now. ${why}`, { headers: { ...headers, "X-AI-Error": "1" } });
   }
 });

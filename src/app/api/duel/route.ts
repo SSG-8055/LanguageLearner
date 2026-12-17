@@ -6,12 +6,14 @@ import { requireUser, HttpError } from "@/lib/auth";
 import { handler, json, newId } from "@/lib/api";
 import { buildArenaQuestions } from "@/lib/curriculum";
 import { getLanguage } from "@/lib/languages";
+import { formatOf } from "@/lib/arena";
 
-const Body = z.object({ lang: z.string(), mode: z.enum(["random", "friend", "bot"]), username: z.string().optional() });
+const Body = z.object({ lang: z.string(), mode: z.enum(["random", "friend", "bot"]), username: z.string().optional(), format: z.string().default("classic") });
 
 export const POST = handler(async (req: Request) => {
   const me = await requireUser();
-  const { lang, mode, username } = Body.parse(await req.json());
+  const { lang, mode, username, format: rawFormat } = Body.parse(await req.json());
+  const format = formatOf(rawFormat);
   if (!getLanguage(lang)) throw new HttpError(400, "Unknown language");
 
   if (mode === "random") {
@@ -19,7 +21,7 @@ export const POST = handler(async (req: Request) => {
     const [open] = await db
       .select()
       .from(duels)
-      .where(and(eq(duels.status, "waiting"), eq(duels.lang, lang), isNull(duels.inviteUsername), ne(duels.playerA, me.id), gte(duels.createdAt, fresh)))
+      .where(and(eq(duels.status, "waiting"), eq(duels.lang, lang), isNull(duels.inviteUsername), eq(duels.format, format.id), ne(duels.playerA, me.id), gte(duels.createdAt, fresh)))
       .orderBy(duels.createdAt)
       .limit(1);
     if (open) {
@@ -46,8 +48,9 @@ export const POST = handler(async (req: Request) => {
     lang,
     playerA: me.id,
     isBot: bot,
+    format: format.id,
     inviteUsername: invite,
-    questions: buildArenaQuestions(lang, id, 10),
+    questions: buildArenaQuestions(lang, id, format.count, format.id),
     status: bot ? "active" : "waiting",
     startedAt: bot ? new Date() : null,
   });
@@ -59,7 +62,7 @@ export const GET = handler(async () => {
   const me = await requireUser();
   const since = new Date(Date.now() - 10 * 60_000);
   const invites = await db
-    .select({ id: duels.id, lang: duels.lang, from: users.username, fromName: users.name, avatar: users.avatar })
+    .select({ id: duels.id, lang: duels.lang, format: duels.format, from: users.username, fromName: users.name, avatar: users.avatar })
     .from(duels)
     .innerJoin(users, eq(users.id, duels.playerA))
     .where(and(eq(duels.status, "waiting"), eq(duels.inviteUsername, me.username), gte(duels.createdAt, since)))
@@ -75,7 +78,7 @@ export const GET = handler(async () => {
     invites,
     recent: recent.map((d) => {
       const a = d.playerA === me.id;
-      return { id: d.id, lang: d.lang, isBot: d.isBot, won: d.winner === me.id, draw: d.winner === "draw", my: a ? d.scoreA : d.scoreB, their: a ? d.scoreB : d.scoreA, delta: a ? d.ratingDelta : -d.ratingDelta };
+      return { id: d.id, lang: d.lang, format: d.format, isBot: d.isBot, won: d.winner === me.id, draw: d.winner === "draw", my: a ? d.scoreA : d.scoreB, their: a ? d.scoreB : d.scoreA, delta: a ? d.ratingDelta : -d.ratingDelta };
     }),
   });
 });

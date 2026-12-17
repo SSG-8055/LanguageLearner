@@ -6,7 +6,7 @@ import { Mic, Send, Square, Volume2, VolumeX, Loader2, Sparkles } from "lucide-r
 import { useMe } from "./me";
 import { useToast } from "./toast";
 import { getLanguage, LANGUAGES } from "@/lib/languages";
-import { listen, speak, StreamingSpeaker, streamTutor, stopSpeaking, browserSttSupported, type Listener } from "@/lib/speech";
+import { listen, speak, StreamingSpeaker, streamTutor, stopSpeaking, browserSttSupported, type Listener, unlockSpeech } from "@/lib/speech";
 import { cn } from "@/lib/client";
 import { Avatar } from "./avatar";
 
@@ -98,7 +98,7 @@ export function TutorChat({
   greeting,
   suggestions = [],
   className,
-  autoSpeakDefault = false,
+  autoSpeakDefault = true,
 }: {
   mode?: "tutor" | "chat" | "roleplay" | "lesson";
   lessonTopic?: string;
@@ -117,7 +117,16 @@ export function TutorChat({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(autoSpeakDefault);
+  const [autoSpeak, setAutoSpeakState] = useState(autoSpeakDefault);
+  useEffect(() => {
+    const saved = localStorage.getItem("lv-auto-speak");
+    if (saved) setAutoSpeakState(saved === "on");
+  }, []);
+  const setAutoSpeak = (v: boolean) => {
+    localStorage.setItem("lv-auto-speak", v ? "on" : "off");
+    setAutoSpeakState(v);
+    if (v) unlockSpeech();
+  };
   const [listenLang, setListenLang] = useListenLang();
   const listenerRef = useRef<Listener | null>(null);
   const speakerRef = useRef<StreamingSpeaker | null>(null);
@@ -135,6 +144,7 @@ export function TutorChat({
     async (text: string, fromVoice = false) => {
       const q = text.trim();
       if (!q || busy) return;
+      unlockSpeech();
       setInput("");
       const next: Msg[] = [...msgs, { role: "user", content: q }];
       setMsgs([...next, { role: "assistant", content: "" }]);
@@ -159,6 +169,7 @@ export function TutorChat({
   );
 
   function toggleMic() {
+    unlockSpeech();
     if (listening) {
       listenerRef.current?.stop();
       return;
@@ -378,6 +389,7 @@ export function useVoiceConversation(opts: { mode: "tutor" | "roleplay" | "lesso
   respondRef.current = respond;
 
   const tap = useCallback(() => {
+    unlockSpeech();
     if (state === "listening") {
       listenerRef.current?.stop();
       return;
