@@ -287,7 +287,8 @@ npm run dev               # 🔥 http://localhost:3000
 | `AUTH_SECRET` | Long random string that signs sessions |
 | `AI_BASE_URL` | OpenAI-compatible endpoint (Groq or Gemini) |
 | `AI_API_KEY` | Your AI key. A Groq (`gsk_…`) or Gemini (`AIza…`) key is detected automatically, so this is the only AI setting you really need |
-| `AI_MODEL` | Chat model, e.g. `llama-3.3-70b-versatile` |
+| `AI_MODEL` | Optional. Leave out to let the app pick and rotate the current free models |
+| `GEMINI_API_KEY` | Optional backup key, used the moment the main AI is busy |
 | `AI_STT_MODEL` | Whisper model for the speech fallback |
 
 No AI key yet? The app still runs: A1 lessons use the built-in phrase bank and the tutor gives simple offline answers.

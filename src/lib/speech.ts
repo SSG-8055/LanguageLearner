@@ -423,7 +423,7 @@ export async function streamTutor(
   let timer = setTimeout(() => {
     timedOut = true;
     ac.abort();
-  }, 30000);
+  }, 40000);
   const bump = (ms: number) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -454,7 +454,7 @@ export async function streamTutor(
   let full = "";
   try {
     for (;;) {
-      bump(full ? 20000 : 30000);
+      bump(full ? 25000 : 40000);
       const { done, value } = await reader.read();
       if (done) break;
       const d = dec.decode(value, { stream: true });

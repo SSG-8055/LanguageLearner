@@ -9,7 +9,8 @@ You need four values in the end:
 | `DATABASE_URL` | Your Postgres connection string from Neon |
 | `AUTH_SECRET` | A long random string that signs login sessions |
 | `AI_API_KEY` | Your Groq (or Gemini) API key |
-| `AI_BASE_URL`, `AI_MODEL`, `AI_STT_MODEL` | Which AI provider and models to use |
+| `AI_BASE_URL`, `AI_STT_MODEL` | Which AI provider to use (`AI_MODEL` is optional, the app picks the models) |
+| `GEMINI_API_KEY` | Optional backup AI key, used automatically when the main one is busy |
 
 ---
 
@@ -30,20 +31,30 @@ Use these values with Groq:
 
 ```
 AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL=llama-3.3-70b-versatile
 AI_STT_MODEL=whisper-large-v3-turbo
 ```
+
+Leave `AI_MODEL` **out**. Babelfire picks Groq's current free models by itself (Qwen 3.8 27B first, then GPT-OSS 20B and 120B) and switches between them when one is busy. If you set `AI_MODEL` earlier to `llama-3.3-70b-versatile`, delete it: Groq retired that model.
 
 **Prefer Google Gemini instead?** Get a key at <https://aistudio.google.com/apikey> and use:
 
 ```
 AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-AI_MODEL=gemini-3.8-flash
 ```
+
+(Again no `AI_MODEL` needed. It uses Gemini 3.5 Flash-Lite first, the fastest, then Gemini 3.8 Flash.)
 
 (With Gemini, leave `AI_STT_MODEL` out. Voice input still works: Chrome, Edge and Safari use built-in speech recognition, and other browsers send the audio to Gemini.)
 
 **Shortcut:** Babelfire recognises the key by itself. A key starting with `gsk_` is treated as Groq and a key starting with `AIza` as Gemini, so `AI_API_KEY` alone is enough. Paste values **without quotes** in Vercel.
+
+**Strongly recommended: add a backup key.** Groq's free plan allows only about 100 requests a day per model, so a busy day can use it up. Add a second free key and Babelfire switches to it on its own the moment the first one is busy, slow or out of quota, so Lingo keeps answering:
+
+```
+GEMINI_API_KEY=your-gemini-key      (free at https://aistudio.google.com/apikey)
+```
+
+You can add `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` or `OPENROUTER_API_KEY` next to `AI_API_KEY`. Every extra key becomes a backup.
 
 **Check it works:** after deploying, open **Settings → AI tutor status** in the app. It says "Lingo's brain is online", or tells you exactly what is wrong (bad key, wrong model, rate limit).
 
@@ -84,8 +95,8 @@ You should see the tables being created. You only need to do this once (and agai
    - `AUTH_SECRET`
    - `AI_BASE_URL`
    - `AI_API_KEY`
-   - `AI_MODEL`
    - `AI_STT_MODEL`
+   - `GEMINI_API_KEY` (recommended backup, see Step 2)
    - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (optional, see Step 5b)
 4. Click **Deploy**. After a minute or two you get a live URL like `babelfire.vercel.app`.
 
@@ -132,6 +143,7 @@ Push to the `main` branch and Vercel redeploys on its own. If an update changes 
 - **The tutor gives short offline answers or "couldn't reach my AI brain":** open **Settings → AI tutor status** to see the reason. Usually `AI_API_KEY` is missing, wrong, or pasted with quotes. Fix it in Vercel, then redeploy (env changes need a redeploy).
 - **The voice tutor doesn't speak:** check your volume, and that your device has a voice installed for the language (Windows: Settings → Time & language → Speech → Add voices). Chrome and Edge also include online voices.
 - **The mic does nothing:** use Chrome, Edge or Safari over HTTPS, and allow microphone access. On Firefox the app records audio and uses the Whisper fallback, which needs a Groq key.
+- **Lingo is slow or keeps showing the dots:** delete `AI_MODEL` in Vercel if it says `llama-3.3-70b-versatile` (that model is retired), add a `GEMINI_API_KEY` backup, and redeploy. Settings → AI tutor status shows how many seconds the AI took to answer.
 - **AI rate limits:** the free Groq tier has per-minute limits. For many users, add billing on Groq or switch models.
 
 ## Running on your own server instead

@@ -8,6 +8,7 @@ import { AiError, aiConfigured, offlineReply, streamChat, tutorSystemPrompt } fr
 import { awardXp, bumpDaily, checkBadges, localHour, touchStreak, tzFrom } from "@/lib/progress";
 import { proficiency } from "@/lib/curriculum";
 import { and } from "drizzle-orm";
+import { after } from "next/server";
 
 const Body = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).min(1).max(40),
@@ -19,6 +20,7 @@ const Body = z.object({
 });
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export const POST = handler(async (req: Request) => {
   const u = await requireUser();
@@ -28,17 +30,23 @@ export const POST = handler(async (req: Request) => {
   const [ul] = await db.select().from(userLanguages).where(and(eq(userLanguages.userId, u.id), eq(userLanguages.lang, target))).limit(1);
   const level = proficiency(ul?.lessonsCompleted ?? 0).label;
 
-  // reward talking: counts toward quests and badges, small XP drip
+  // Rewards for talking (quests, badges, XP) run after the reply has started, so they never slow the answer down.
   const today = todayStr(tz);
-  if (body.voice) {
-    await bumpDaily(u.id, today, "voiceTurns", 1);
-    await db.update(users).set({ voiceTurns: sql`${users.voiceTurns} + 1` }).where(eq(users.id, u.id));
-    await touchStreak(u, tz);
-    await awardXp(u, 2, "voice", target, tz);
-  } else {
-    await bumpDaily(u.id, today, "chatTurns", 1);
-  }
-  await checkBadges(u.id, localHour(tz));
+  after(async () => {
+    try {
+      if (body.voice) {
+        await bumpDaily(u.id, today, "voiceTurns", 1);
+        await db.update(users).set({ voiceTurns: sql`${users.voiceTurns} + 1` }).where(eq(users.id, u.id));
+        await touchStreak(u, tz);
+        await awardXp(u, 2, "voice", target, tz);
+      } else {
+        await bumpDaily(u.id, today, "chatTurns", 1);
+      }
+      await checkBadges(u.id, localHour(tz));
+    } catch (e) {
+      console.error("[ai] reward bookkeeping failed", e);
+    }
+  });
 
   const headers = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" };
   const last = body.messages[body.messages.length - 1].content;
@@ -56,8 +64,13 @@ export const POST = handler(async (req: Request) => {
     lessonTopic: body.lessonTopic,
   });
   try {
-    const stream = await streamChat([{ role: "system", content: system }, ...body.messages.slice(-16)], {
-      maxTokens: body.voice ? 500 : 1500,
+    // Recent turns only, and long old answers shortened: a smaller prompt means a faster first word and less quota used.
+    const history = body.messages.slice(-10).map((m, i, arr) => ({
+      role: m.role,
+      content: i < arr.length - 2 && m.content.length > 1200 ? m.content.slice(0, 1200) + " …" : m.content,
+    }));
+    const stream = await streamChat([{ role: "system", content: system }, ...history], {
+      maxTokens: body.voice ? 300 : 900,
       temperature: 0.75,
     });
     return new Response(stream, { headers });

@@ -7,6 +7,8 @@ import { LESSON_MAP, STAGES, buildBankLesson, type Exercise } from "@/lib/curric
 import { getLanguage } from "@/lib/languages";
 import { aiConfigured, completeJson } from "@/lib/ai";
 
+export const maxDuration = 60;
+
 function isStr(x: unknown): x is string {
   return typeof x === "string" && x.trim().length > 0;
 }

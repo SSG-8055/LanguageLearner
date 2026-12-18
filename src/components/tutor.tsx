@@ -10,7 +10,10 @@ import { listen, speak, StreamingSpeaker, streamTutor, stopSpeaking, browserSttS
 import { cn } from "@/lib/client";
 import { Avatar } from "./avatar";
 
-export type Msg = { role: "user" | "assistant"; content: string };
+export type Msg = { role: "user" | "assistant"; content: string; error?: boolean };
+
+/** What we send to the server: real turns only, never the inline error notes. */
+const clean = (list: Msg[]) => list.filter((m) => !m.error).map(({ role, content }) => ({ role, content }));
 
 /** Renders tutor text: [[target phrases]] become tappable chips that speak in the native voice. */
 export function RichText({ text, targetSpeech }: { text: string; targetSpeech: string }) {
@@ -141,26 +144,32 @@ export function TutorChat({
   }, []);
 
   const send = useCallback(
-    async (text: string, fromVoice = false) => {
+    async (text: string, fromVoice = false, retry = false) => {
       const q = text.trim();
       if (!q || busy) return;
       unlockSpeech();
       setInput("");
-      const next: Msg[] = [...msgs, { role: "user", content: q }];
+      // On a retry, drop the failed attempt (the user line and its error note) before asking again.
+      let base = msgs;
+      if (retry) {
+        const lastUser = base.map((m) => m.role).lastIndexOf("user");
+        if (lastUser >= 0) base = base.slice(0, lastUser);
+      }
+      const next: Msg[] = [...base.filter((m) => !m.error), { role: "user", content: q }];
       setMsgs([...next, { role: "assistant", content: "" }]);
       setBusy(true);
       speakerRef.current?.stop();
       const speaker = autoSpeak || fromVoice ? new StreamingSpeaker(t?.speech ?? "en-US", n?.speech ?? "en-US") : null;
       speakerRef.current = speaker;
       try {
-        await streamTutor({ messages: next, mode, target, voice: fromVoice, lessonTopic, scenario }, (d, full) => {
+        await streamTutor({ messages: clean(next), mode, target, voice: fromVoice, lessonTopic, scenario }, (d, full) => {
           speaker?.push(d);
           setMsgs([...next, { role: "assistant", content: full }]);
         });
         speaker?.end();
       } catch (e) {
-        toast((e as Error).message, "error");
-        setMsgs(next);
+        // Keep the question on screen and show what happened right in the chat, with a one-tap retry.
+        setMsgs([...next, { role: "assistant", content: (e as Error).message || "I couldn't answer that one.", error: true }]);
       } finally {
         setBusy(false);
       }
@@ -211,7 +220,22 @@ export function TutorChat({
           <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={cn("flex gap-2", m.role === "user" && "justify-end")}>
             {m.role === "assistant" && <div className="mt-1 h-7 w-7 shrink-0 rounded-full" style={{ background: "radial-gradient(circle at 30% 30%, #c6ff3d, #5ce1e6 45%, #8b6dff 80%)" }} />}
             <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed", m.role === "user" ? "rounded-br-md bg-iris text-white" : "rounded-bl-md border border-line bg-card-2")}>
-              {m.role === "assistant" ? (
+              {m.role === "assistant" && m.error ? (
+                <div className="space-y-2">
+                  <p className="text-muted">😵 {m.content}</p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost px-3 py-1.5 text-xs"
+                    disabled={busy}
+                    onClick={() => {
+                      const q = [...msgs].reverse().find((x) => x.role === "user")?.content;
+                      if (q) send(q, false, true);
+                    }}
+                  >
+                    ↻ Try again
+                  </button>
+                </div>
+              ) : m.role === "assistant" ? (
                 m.content ? (
                   <RichText text={m.content} targetSpeech={t?.speech ?? "en-US"} />
                 ) : (
@@ -367,7 +391,7 @@ export function useVoiceConversation(opts: { mode: "tutor" | "roleplay" | "lesso
       abortRef.current = ac;
       try {
         const full = await streamTutor(
-          { messages: next, mode: optsRef.current.mode, target, voice: true, scenario: optsRef.current.scenario, lessonTopic: optsRef.current.lessonTopic },
+          { messages: clean(next), mode: optsRef.current.mode, target, voice: true, scenario: optsRef.current.scenario, lessonTopic: optsRef.current.lessonTopic },
           (d, f) => {
             speaker.push(d);
             setMsgs([...next, { role: "assistant", content: f }]);
@@ -380,7 +404,11 @@ export function useVoiceConversation(opts: { mode: "tutor" | "roleplay" | "lesso
         if (activeRef.current && handsFreeRef.current) startListening();
         else setState("idle");
       } catch (e) {
-        if ((e as Error).name !== "AbortError") toast((e as Error).message, "error");
+        if ((e as Error).name !== "AbortError") {
+          const note: Msg = { role: "assistant", content: (e as Error).message || "I couldn't answer that one. Tap and ask again.", error: true };
+          setMsgs([...next, note]);
+          msgsRef.current = next;
+        }
         setState("idle");
       }
     },
@@ -437,7 +465,7 @@ export function VoiceTranscript({ msgs, interim, targetSpeech }: { msgs: Msg[]; 
         {msgs.map((m, i) => (
           <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={cn("flex", m.role === "user" && "justify-end")}>
             <div className={cn("max-w-[88%] rounded-2xl px-4 py-2.5 text-sm", m.role === "user" ? "rounded-br-md bg-iris text-white" : "rounded-bl-md border border-line bg-card-2")}>
-              {m.role === "assistant" ? m.content ? <RichText text={m.content} targetSpeech={targetSpeech} /> : <Loader2 size={16} className="animate-spin" /> : m.content}
+              {m.role === "assistant" && m.error ? <span className="text-muted">😵 {m.content}</span> : m.role === "assistant" ? m.content ? <RichText text={m.content} targetSpeech={targetSpeech} /> : <Loader2 size={16} className="animate-spin" /> : m.content}
             </div>
           </motion.div>
         ))}

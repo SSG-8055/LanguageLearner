@@ -3,6 +3,7 @@ import { handler, json } from "@/lib/api";
 import { aiConfig, aiConfigured } from "@/lib/ai";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 /**
  * Speech-to-text fallback for browsers without built-in speech recognition.
